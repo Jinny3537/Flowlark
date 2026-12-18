@@ -21,17 +21,17 @@
 
 | Token | 值 | 用途 |
 |---|---|---|
-| `--fl-primary` | `#0E9384` | 主按钮、链接、选中态、基线标识 |
-| `--fl-primary-hover` | `#12A594` | hover |
-| `--fl-primary-active` | `#0B7A6E` | active |
-| `--fl-primary-deep` | `#0B5F55` | 浅底上的文字 |
-| `--fl-primary-border` | `#7FD8CA` | 卡片 hover 边框、引用块左边线 |
-| `--fl-primary-bg` | `#E6F7F4` | 选中行、标签底 |
-| `--fl-text` | `#101828` | 正文 |
-| `--fl-text-2` | `#475467` | 次要说明 |
-| `--fl-text-3` | `#98A2B3` | 元信息、时间戳 |
-| `--fl-line` | `#EAECF0` | 分隔线、边框 |
-| `--fl-bg` | `#F9FAFB` | 页面底 |
+| `--fl-primary` | `#328D61` | 主按钮、链接、选中态、基线标识 |
+| `--fl-primary-hover` | `#247047` | hover |
+| `--fl-primary-active` | `#1B5537` | active |
+| `--fl-primary-deep` | `#1B5537` | 浅底上的文字 |
+| `--fl-primary-border` | `#B8DFC9` | 卡片 hover 边框、引用块左边线 |
+| `--fl-primary-bg` | `#EDF8F2` | 选中行、标签底 |
+| `--fl-text` | `#3D4741` | 正文 |
+| `--fl-text-2` | `#56615B` | 次要说明 |
+| `--fl-text-3` | `#707C75` | 元信息、时间戳 |
+| `--fl-line` | `#E0E5E2` | 分隔线、边框 |
+| `--fl-bg` | `#F7F8F7` | 页面底 |
 | `--fl-surface` | `#FFFFFF` | 卡片、面板 |
 | `--fl-draft` | `#DC6803` | 草稿状态 |
 | `--fl-history` | `#667085` | 历史版本 |
@@ -75,7 +75,7 @@
 阴影走 Soft UI Evolution 的思路 —— 比扁平有层次，比拟物克制：
 
 - `--fl-shadow-1: 0 1px 2px rgba(16,24,40,.06)` 静态卡片
-- `--fl-shadow-2: 0 2px 8px rgba(14,147,132,.09)` hover 抬起（带主色，不是灰）
+- `--fl-shadow-2: 0 2px 6px rgba(27,33,30,.08)` hover 状态保持中性层次
 - `--fl-shadow-3: 0 8px 24px rgba(16,24,40,.12)` 弹窗、抽屉
 
 ## 动效
@@ -102,7 +102,7 @@
 
 - **焦点可见。** 所有可交互元素 `:focus-visible` 显示 `2px solid var(--fl-primary)` + `outline-offset: 2px`。用 `:focus-visible` 而非 `:focus`，鼠标点击不显示描边。**绝不 `outline: none` 了事。**
 - **语义元素。** 可点击的东西用 `<button>` / `<a>`，不用 `<div @click>`。换掉就同时拿到键盘可达和读屏支持，不必补 ARIA。
-- **对比度 ≥ 4.5:1。** 主色 `#0E9384` 对白底是 4.6:1。正文不得低于 12px。
+- **对比度 ≥ 4.5:1。** 主色 `#328D61` 用于白底上的按钮和链接。正文不得低于 12px。
 - **图标按钮必须有 `aria-label`。**
 - **加载超过 300ms 给反馈**，优先骨架屏（按真实内容形状占位，加载完不跳版），其次转圈。
 - **破坏性操作二次确认**（删除、废弃、回滚）。

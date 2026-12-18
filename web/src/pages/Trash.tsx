@@ -1,5 +1,6 @@
+import { CompatList } from '@/components/CompatList';
 import { useSearchParams } from 'react-router-dom';
-import { App, Button, Checkbox, Input, List, Select, Table, Tag, Tooltip } from 'antd';
+import { App, Button, Checkbox, Input, Select, Table, Tag, Tooltip } from 'antd';
 import { type Key, useCallback, useEffect, useMemo, useState } from 'react';
 import { State } from '@/components/State';
 import { useAppRuntime } from '@/runtime/AppRuntime';
@@ -7,6 +8,7 @@ import { api } from '@/services/api';
 import { errorText } from '@/services/requestModel.js';
 import { fmtTime, textOf } from '@/utils/format';
 import { filterTrashItems, patchQueueParams, restoreReasonLabel, runQueueBatch } from './draftTrashModel.js';
+import { milestoneStatusMeta } from './milestoneSyncModel.js';
 
 export default function Trash() {
   const [params, setParams] = useSearchParams();
@@ -27,6 +29,8 @@ export default function Trash() {
   const [restoring, setRestoring] = useState('');
   const [selectedIds, setSelectedIds] = useState<Key[]>([]);
   const [batching, setBatching] = useState(false);
+  const [milestones, setMilestones] = useState<any[]>([]);
+  const [milestoneRestoring, setMilestoneRestoring] = useState('');
   const projectOptions = useMemo(() => [...new Set(items.map((item) => item.project).filter(Boolean))]
     .sort().map((value) => ({ value, label: value })), [items]);
   const filtered = useMemo(() => filterTrashItems(items, filters), [filters, items]);
@@ -36,13 +40,36 @@ export default function Trash() {
     setLoading(true);
     setError('');
     try {
-      setItems(await api.trash());
+      const [nextItems, nextMilestones] = await Promise.all([api.trash(), api.listDeletedMilestones()]);
+      setItems(nextItems);
+      setMilestones(nextMilestones);
     } catch (nextError) {
       setError(errorText(nextError, '无法读取回收站'));
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const restoreMilestone = (item: any) => {
+    modal.confirm({
+      title: `恢复迭代「${item.title || item.name}」？`,
+      content: '迭代会按删除前的状态和范围恢复。',
+      okText: '恢复',
+      cancelText: '取消',
+      onOk: async () => {
+        setMilestoneRestoring(item.id);
+        try {
+          await api.restoreMilestone(item.id);
+          message.success(`迭代「${item.title || item.name}」已恢复`);
+          await load();
+        } catch (nextError) {
+          message.error(errorText(nextError, '恢复迭代失败'));
+        } finally {
+          setMilestoneRestoring('');
+        }
+      },
+    });
+  };
 
   const restore = useCallback((item: any) => {
     if (!writable || !item.canRestore) return;
@@ -176,27 +203,52 @@ export default function Trash() {
             />
           </div>
           <div className="fl-queue-mobile">
-          <List
+          <CompatList
             rowKey="id"
             dataSource={filtered}
             renderItem={(item) => (
-              <List.Item actions={[restoreAction(item)]}>
+              <CompatList.Item actions={[restoreAction(item)]}>
                 <Checkbox
                   aria-label={`选择回收站版本 ${item.project} / ${item.versionNo}`}
                   checked={selectedIds.includes(item.id)}
                   disabled={!writable || batching}
                   onChange={(event) => toggleSelected(item.id, event.target.checked)}
                 />
-                <List.Item.Meta
+                <CompatList.Item.Meta
                   title={`${textOf(item.project)} / ${textOf(item.versionNo)}`}
                   description={`${fmtTime(item.deletedAt)} · ${textOf(item.deletedBy, '—')} 删除`}
                 />
                 {restoreStatus(item)}
-              </List.Item>
+              </CompatList.Item>
             )}
           />
           </div>
         </State>
+        {milestones.length ? (
+          <section className="fl-surface fl-list-surface fl-queue-stack" aria-label="已删除迭代列表" style={{ marginTop: 24 }}>
+            <h2>已删除迭代 · {milestones.length}</h2>
+            <CompatList
+              rowKey="id"
+              dataSource={milestones}
+              renderItem={(item) => (
+                <CompatList.Item actions={[
+                  <Button
+                    key="restore"
+                    size="small"
+                    loading={milestoneRestoring === item.id}
+                    disabled={!writable || Boolean(milestoneRestoring)}
+                    onClick={() => restoreMilestone(item)}
+                  >恢复</Button>,
+                ]}>
+                  <CompatList.Item.Meta
+                    title={`${item.title || item.name} · ${item.versionNo || item.name}`}
+                    description={`${fmtTime(item.deletedAt)} · ${milestoneStatusMeta(item.status).label}`}
+                  />
+                </CompatList.Item>
+              )}
+            />
+          </section>
+        ) : null}
         {selectedIds.length ? (
           <div className="fl-queue-batch" aria-label="回收站批量操作">
             <span>已选择 {selectedIds.length} 项，可恢复 {selected.filter((item) => item.canRestore).length} 项</span>

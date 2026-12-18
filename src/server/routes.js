@@ -128,6 +128,8 @@ export function buildApi(hub, { previewPort, runtime = {} }) {
   })
 
   r.get('/api/milestones', async (req, res) => sendJson(res, 200, hub.listMilestones()))
+  r.get('/api/milestones/trash', async (req, res) => sendJson(res, 200, hub.listDeletedMilestones()))
+  r.post('/api/milestones/trash/:id/restore', async (req, res, p) => sendJson(res, 200, hub.restoreMilestone(p.id)))
   r.get('/api/workflow-links', async (req, res, p, url) => sendJson(res, 200, hub.workflowLinks(Object.fromEntries(url.searchParams))))
   r.post('/api/milestones/:name/assign', async (req, res, p) => {
     const body = await readJson(req, maxBody)
@@ -208,6 +210,17 @@ export function buildApi(hub, { previewPort, runtime = {} }) {
     sendJson(res, 201, { ...result, notificationResults })
   })
   r.get('/api/snapshots/:name', async (req, res, p) => sendJson(res, 200, hub.getSnapshot(p.name)))
+  r.post('/api/snapshots/:name/void', async (req, res, p) => {
+    const body = await readJson(req, maxBody)
+    sendJson(res, 200, hub.voidSnapshot(p.name, body.reason))
+  })
+  r.get('/api/snapshots/:name/context', async (req, res, p) => sendJson(res, 200, hub.getSnapshotContext(p.name)))
+  r.get('/api/snapshots/:name/diff', async (req, res, p, url) => sendJson(res, 200, hub.getSnapshotDiff(p.name, url.searchParams.get('from') || null)))
+  r.get('/api/snapshots/:name/portal', async (req, res, p) => {
+    const bytes = hub.getSnapshotPortal(p.name)
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': bytes.length, 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:;" })
+    res.end(bytes)
+  })
   r.get('/api/snapshots/:name/download', async (req, res, p) => {
     const bytes = hub.downloadSnapshot(p.name)
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(p.name)}.zip`, 'Content-Length': bytes.length })
@@ -335,7 +348,7 @@ export function buildApi(hub, { previewPort, runtime = {} }) {
 
   r.put('/api/versions/:slug/:no/html', async (req, res, p) => {
     const body = await readJson(req, maxBody)
-    sendJson(res, 200, hub.replaceHtml(p.slug, p.no, { html: body.html }))
+    sendJson(res, 200, hub.replaceHtml(p.slug, p.no, { html: body.html, platform: body.platform || 'web' }))
   })
 
   r.put('/api/versions/:slug/:no/spec', async (req, res, p) => {
@@ -378,10 +391,11 @@ export function buildApi(hub, { previewPort, runtime = {} }) {
   r.delete('/api/versions/:slug/:no', async (req, res, p) =>
     sendJson(res, 200, hub.removeVersion(p.slug, p.no)))
 
-  r.get('/api/versions/:slug/:no/download', async (req, res, p) => {
-    const buf = store.readHtml(hub.root, p.slug, p.no)
+  r.get('/api/versions/:slug/:no/download', async (req, res, p, url) => {
+    const platform = store.assertPlatform(url.searchParams.get('platform') || 'web')
+    const buf = store.readHtml(hub.root, p.slug, p.no, platform)
     if (!buf) return sendJson(res, 404, { code: 'NOT_FOUND', message: '原型文件不存在' })
-    const name = encodeURIComponent(`${p.slug}-${p.no}.html`)
+    const name = encodeURIComponent(`${p.slug}-${p.no}-${platform}.html`)
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
       'Content-Disposition': `attachment; filename*=UTF-8''${name}`,

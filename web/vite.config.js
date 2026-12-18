@@ -21,6 +21,17 @@ export default defineConfig({
     // 产物直接落到 web/dist，flowlark serve 从这里读
     outDir: 'dist',
     emptyOutDir: true,
-    chunkSizeWarningLimit: 1600
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('/antd/')) return 'antd'
+          if (id.includes('@ant-design/icons')) return 'antd-icons'
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('scheduler')) return 'react-vendor'
+          return 'vendor'
+        }
+      }
+    },
+    chunkSizeWarningLimit: 900
   }
 })

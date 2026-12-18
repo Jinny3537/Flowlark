@@ -37,4 +37,53 @@ describe('迭代', () => {
     t.assert.throws(() => hub.createMilestone({ name: 'S1', items: [{ requirement: 'REQ-X', project: 'orders', version: 'v1' }] }),
       (e) => e.code === 'MILESTONE_REQUIREMENT_MISSING')
   })
+
+  test('迭代可直接关联项目版本并带出该版本资料', (t) => {
+    const { root, hub } = newHub()
+    dirs.push(root)
+    hub.createProject({ name: '订单', code: 'orders' })
+    hub.addVersion('orders', { versionNo: 'v1', title: '一版', html: html() })
+    hub.setSpec('orders', 'v1', '# 技术规格说明书\n\n背景与目标')
+    hub.addAttachment('orders', 'v1', { name: '评审纪要.md', content: '# 评审纪要' })
+
+    hub.createRequirement({ code: 'REQ-DOC', title: '文档需求', project: 'orders' })
+    hub.addVersion('orders', { versionNo: 'v2', title: '二版', html: html(), requirements: ['REQ-DOC'] })
+    const created = hub.createMilestone({
+      name: 'DOC-1', project: 'orders', versionNo: 'v1', requirements: ['REQ-DOC'],
+      items: [{ requirement: 'REQ-DOC', project: 'orders', version: 'v2' }],
+      versions: [{ project: 'orders', version: 'v1' }]
+    })
+    t.assert.strictEqual(created.versions.length, 1)
+    t.assert.strictEqual(created.versions[0].hasSpec, true)
+    t.assert.strictEqual(created.versions[0].attachments[0].name, '评审纪要.md')
+    t.assert.strictEqual(created.items.length, 1)
+    t.assert.ok(!created.ready, '草稿版本和基线漂移仍按原有规则提示')
+
+    const updated = hub.updateMilestone('DOC-1', { versions: [] })
+    t.assert.deepStrictEqual(updated.versions, [])
+    t.assert.throws(() => hub.updateMilestone('DOC-1', { versions: [{ project: 'orders', version: 'v404' }] }),
+      (e) => e.code === 'NOT_FOUND')
+    t.assert.deepStrictEqual(hub.getMilestone('DOC-1').versions, [])
+  })
+
+  test('删除迭代进入回收站并可恢复，名称被重新占用时拒绝恢复', (t) => {
+    const { root, hub } = newHub()
+    dirs.push(root)
+    const created = hub.createMilestone({ name: 'DEL-1', title: '待删除', goal: '验证删除' })
+    hub.removeMilestone('DEL-1')
+    t.assert.throws(() => hub.getMilestone('DEL-1'), (e) => e.code === 'NOT_FOUND')
+    const trashed = hub.listDeletedMilestones()
+    t.assert.strictEqual(trashed.length, 1)
+    t.assert.strictEqual(trashed[0].name, 'DEL-1')
+    const restored = hub.restoreMilestone(trashed[0].id)
+    t.assert.strictEqual(restored.name, 'DEL-1')
+    t.assert.strictEqual(hub.getMilestone('DEL-1').goal, created.goal)
+    t.assert.deepStrictEqual(hub.listDeletedMilestones(), [])
+
+    hub.removeMilestone('DEL-1')
+    hub.createMilestone({ name: 'DEL-1', title: '同名新迭代' })
+    const conflict = hub.listDeletedMilestones()[0]
+    t.assert.throws(() => hub.restoreMilestone(conflict.id), (e) => e.code === 'MILESTONE_EXISTS')
+    t.assert.strictEqual(hub.getMilestone('DEL-1').title, '同名新迭代')
+  })
 })

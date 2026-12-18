@@ -1,5 +1,6 @@
 import { isLocalRequest, isWrite } from '../core/net.js'
 import * as team from '../core/team.js'
+import * as deliveryRecords from '../core/delivery-records.js'
 import { err } from '../core/errors.js'
 import { readJson, sendJson } from './router.js'
 import { SLUG_RE, assertVersionNo } from '../core/store.js'
@@ -10,6 +11,8 @@ const STATE_COOKIE = 'flowlark_wechat_state'
 const clearStateCookie = `${STATE_COOKIE}=; Path=/api/team/wechat; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
 const COOKIE = 'flowlark_visitor'
 const versionRecords = /^\/api\/team\/records\/([^/]+)\/([^/]+)$/
+const deliveryRecordList = /^\/api\/team\/deliveries\/([^/]+)\/records$/
+const deliveryRecordItem = /^\/api\/team\/deliveries\/([^/]+)\/records\/([^/]+)$/
 const publicReads = [
   /^\/api\/workflow-links$/,
   /^\/api\/snapshots\/[^/]+\/(?:download|file)$/,
@@ -136,7 +139,7 @@ export async function handleTeamRequest(hub, req, res, url, { mirror }) {
     res.end()
     return true
   }
-  if (!context.enabled && !(versionRecords.test(pathname) && (context.host || req.method === 'GET'))) throw err.forbidden('TEAM_DISABLED', '当前为只读分享，不能执行协作操作')
+  if (!context.enabled && !((versionRecords.test(pathname) || deliveryRecordList.test(pathname) || deliveryRecordItem.test(pathname)) && (context.host || req.method === 'GET'))) throw err.forbidden('TEAM_DISABLED', '当前为只读分享，不能执行协作操作')
   if (pathname === '/api/team/role' && req.method === 'POST') {
     const body = await readTeamBody(req)
     context = teamContext(hub.root, req)
@@ -175,6 +178,31 @@ export async function handleTeamRequest(hub, req, res, url, { mirror }) {
       if (!context.enabled && !context.host) throw err.forbidden('TEAM_DISABLED', '团队模式已关闭')
       sendJson(res, 201, team.addRecord(hub.root, context, project, versionNo, body))
     }
+    return true
+  }
+  const deliveryMatch = deliveryRecordList.exec(pathname)
+  if (deliveryMatch && ['GET', 'POST'].includes(req.method)) {
+    if (!context.role) throw err.forbidden('TEAM_ROLE_REQUIRED', '请先选择协作角色')
+    const name = decodeURIComponent(deliveryMatch[1])
+    if (req.method === 'GET') sendJson(res, 200, deliveryRecords.listDeliveryRecords(hub.root, name))
+    else {
+      if (mirror || !hub.writePermission().canWrite) throw err.forbidden('TEAM_READONLY', '当前仓库只读，不能提交记录')
+      const body = await readTeamBody(req, 48 * 1024)
+      context = teamContext(hub.root, req)
+      sendJson(res, 201, deliveryRecords.addDeliveryRecord(hub.root, context, name, body))
+    }
+    return true
+  }
+  const deliveryItem = deliveryRecordItem.exec(pathname)
+  if (deliveryItem && ['PUT', 'DELETE'].includes(req.method)) {
+    if (!context.role) throw err.forbidden('TEAM_ROLE_REQUIRED', '请先选择协作角色')
+    if (mirror || !hub.writePermission().canWrite) throw err.forbidden('TEAM_READONLY', '当前仓库只读，不能修改记录')
+    const body = req.method === 'PUT' ? await readTeamBody(req, 48 * 1024) : await readTeamBody(req, 2048)
+    context = teamContext(hub.root, req)
+    const name = decodeURIComponent(deliveryItem[1]), id = decodeURIComponent(deliveryItem[2])
+    sendJson(res, 200, req.method === 'PUT'
+      ? deliveryRecords.updateDeliveryRecord(hub.root, context, name, id, body)
+      : deliveryRecords.deleteDeliveryRecord(hub.root, context, name, id, body.reason))
     return true
   }
   throw err.notFound('团队接口')

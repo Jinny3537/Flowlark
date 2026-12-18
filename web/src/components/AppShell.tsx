@@ -1,3 +1,4 @@
+import { CompatList } from '@/components/CompatList';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -17,7 +18,7 @@ import {
   DownOutlined,
   GlobalOutlined,
 } from '@ant-design/icons';
-import { App, Badge, Button, Drawer, Dropdown, Grid, Layout, List, Menu, Popover, Space, Tag, Tooltip } from 'antd';
+import { App, Button, Drawer, Dropdown, Grid, Layout, Menu, Popover, Space, Tag, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/services/api';
@@ -197,17 +198,17 @@ export function AppShell({ children }: AppShellProps) {
 
   const notificationContent = (
     <div className="fl-notification-popover">
-      <List
+      <CompatList
         size="small"
         dataSource={pendingNotifications.slice(0, 4)}
         locale={{ emptyText: '暂无待重试通知' }}
         renderItem={(item: any) => (
-          <List.Item extra={<Tag color="warning">待重试</Tag>}>
-            <List.Item.Meta
+          <CompatList.Item extra={<Tag color="warning">待重试</Tag>}>
+            <CompatList.Item.Meta
               title={item.event?.event || '交付通知'}
               description={`${item.event?.project || '未知项目'} ${item.event?.version || item.event?.snapshot || ''}`.trim()}
             />
-          </List.Item>
+          </CompatList.Item>
         )}
       />
       <Space className="fl-drawer-actions" wrap>
@@ -266,7 +267,7 @@ export function AppShell({ children }: AppShellProps) {
             <nav id="fl-primary-navigation" className="fl-primary-nav" aria-label="主要导航">{menu}</nav>
             <Tooltip title={siderCollapsed ? (health ? '本地服务运行中' : '本地服务未连接') : undefined} placement="right">
               <div className="fl-sider-status">
-                <Badge status={health ? 'success' : 'default'} />
+                <span className={`fl-status-dot ${health ? 'is-online' : ''}`} aria-hidden="true" />
                 {!siderCollapsed ? <span>{health ? '本地服务运行中' : '本地服务未连接'}</span> : null}
               </div>
             </Tooltip>
@@ -326,25 +327,25 @@ export function AppShell({ children }: AppShellProps) {
               </Button>
             </Dropdown> : null}
             {!remoteTeam ? <Popover content={notificationContent} title="待办与通知" trigger="click" placement="bottomRight">
-              <Badge count={pendingNotifications.length} size="small">
-                <Button
-                  className="fl-header-icon"
-                  type="text"
-                  icon={<BellOutlined />}
-                  aria-label="待办与通知"
-                />
-              </Badge>
+              <Button
+                className="fl-header-icon fl-header-count-button"
+                type="text"
+                icon={<BellOutlined />}
+                aria-label={`待办与通知${pendingNotifications.length ? `，${pendingNotifications.length} 条待处理` : ''}`}
+              >
+                {pendingNotifications.length ? <span className="fl-header-count">{pendingNotifications.length}</span> : null}
+              </Button>
             </Popover> : null}
             {!remoteTeam ? <Tooltip title={gitTooltip}>
-              <Badge count={gitBadge} size="small">
-                <Button
-                  className="fl-header-icon"
-                  type="text"
-                  icon={<BranchesOutlined />}
-                  aria-label="Git 状态"
-                  onClick={() => setGitOpen(true)}
-                />
-              </Badge>
+              <Button
+                className="fl-header-icon fl-header-count-button"
+                type="text"
+                icon={<BranchesOutlined />}
+                aria-label={`Git 状态${gitBadge ? `，${gitBadge} 项待处理` : ''}`}
+                onClick={() => setGitOpen(true)}
+              >
+                {gitBadge ? <span className="fl-header-count">{gitBadge}</span> : null}
+              </Button>
             </Tooltip> : null}
           </div>
           <div className="fl-header-status" aria-label="运行状态">
@@ -361,7 +362,9 @@ export function AppShell({ children }: AppShellProps) {
         </Header>
 
         <Content id="main-content" className="fl-app-content">
-          {children}
+          <div className="fl-route-transition" key={`${location.pathname}${location.search}`}>
+            {children}
+          </div>
         </Content>
       </Layout>
 
@@ -375,7 +378,7 @@ export function AppShell({ children }: AppShellProps) {
       >
         <nav aria-label="移动端主要导航">{menu}</nav>
         <div className="fl-sider-status">
-          <Badge status={health ? 'success' : 'default'} />
+          <span className={`fl-status-dot ${health ? 'is-online' : ''}`} aria-hidden="true" />
           <span>{health ? '本地服务运行中' : '本地服务未连接'}</span>
         </div>
       </Drawer>

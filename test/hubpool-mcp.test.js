@@ -63,6 +63,8 @@ test('需求池同步会首次导入、更新、发现新增，并报告冲突�
   let title = '首版标题'
   let extra = false
   let fail = false
+  let activeDetails = 0
+  let peakDetails = 0
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const chunk of req) raw += chunk
@@ -75,7 +77,11 @@ test('需求池同步会首次导入、更新、发现新增，并报告冲突�
       assert.equal(args.limit, 500)
       value = Array.from({ length: 21 }, (_, i) => ({ id: `REQ-${i}`, name: title }))
       if (extra) value.push({ id: 'REQ-new', name: '新增' }, { id: 'LOCAL', name: '冲突' })
-    } else {
+    } else if (name === 'get_requirement_detail') {
+      activeDetails++
+      peakDetails = Math.max(peakDetails, activeDetails)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      activeDetails--
       value = { id: args.requirementId, name: title, businessDescription: '完整业务描述', projectId: 'proj-test' }
     }
     const result = fail && args.requirementId === 'REQ-0'
@@ -94,7 +100,9 @@ test('需求池同步会首次导入、更新、发现新增，并报告冲突�
   assert.equal(first.total, 21)
   assert.equal(first.imported, 21)
   assert.equal(first.updated, 21)
+  assert.equal(first.processed, 21)
   assert.deepEqual(first.failed, [])
+  assert.ok(peakDetails > 1 && peakDetails <= 8, `并发详情请求数：${peakDetails}`)
   assert.equal(hub.getRequirement('REQ-0').description, '完整业务描述')
   title = '更新标题'
   const second = await hub.syncExternalRequirements('mcp')
@@ -107,6 +115,7 @@ test('需求池同步会首次导入、更新、发现新增，并报告冲突�
   const third = await hub.syncExternalRequirements('mcp')
   assert.equal(third.total, 23)
   assert.equal(third.updated, 21)
+  assert.equal(third.processed, 21)
   assert.equal(third.imported, 1)
   assert.equal(third.failed.length, 2)
   assert.equal(hub.getRequirement('LOCAL').title, '本地需求')
@@ -200,6 +209,8 @@ test('源回收站仅在详情暴露：搜索和导入排除，同步预览并�
   trashed = true
   const result = await hub.syncExternalRequirements('mcp', {}, { expected: { 'R-trash': preview.changes[0].token } })
   assert.equal(result.removed, 1)
+  assert.equal(result.updated, 0)
+  assert.equal(result.processed, result.total)
   assert.equal(hub.listRequirements().length, 0)
   assert.equal(hub.getRequirement('R-trash').localNotes, '保留分析')
   assert.ok(hub.getRequirement('R-trash').deletedAt)

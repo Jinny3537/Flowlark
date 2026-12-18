@@ -6,6 +6,8 @@ import { parse, stringify } from './json.js'
 import * as store from './store.js'
 import { requirementExists, readRequirement, normalizeDueDate, listRequirements } from './requirements.js'
 import { MILESTONE_STATUSES, normalizeMilestoneStatus } from './milestone-lifecycle.js'
+import * as rules from './rules.js'
+import * as offline from './offline.js'
 
 export const MILESTONE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
@@ -45,6 +47,7 @@ export function createMilestone(root, input) {
   const item = {
     name,
     ...(input.project !== undefined ? { project: String(input.project || '').trim(), versionNo: String(input.versionNo || '').trim(), requirements: normalizeRequirementCodes(input.requirements) } : {}),
+    versions: normalizeProjectVersions(root, input.versions),
     title: String(input.title || name).trim(),
     goal: String(input.goal || ''),
     owner: String(input.owner || ''),
@@ -101,7 +104,7 @@ function updateUnlocked(root, name, patch, system = false) {
   if (patch.expectedRevision !== undefined && patch.expectedRevision !== item.revision) {
     throw err.conflict('MILESTONE_STALE', '迭代范围已变化，请重新核对后确认')
   }
-  const businessFields = ['title', 'goal', 'owner', 'startAt', 'endAt', 'items', 'platform', 'project', 'versionNo', 'requirements']
+  const businessFields = ['title', 'goal', 'owner', 'startAt', 'endAt', 'items', 'platform', 'project', 'versionNo', 'requirements', 'versions']
   if (!system && isLocked(item.status) && businessFields.some((key) => patch[key] !== undefined)) {
     throw err.conflict('MILESTONE_LOCKED', `迭代「${item.name}」处于 ${item.status} 状态，不能直接编辑`)
   }
@@ -112,6 +115,7 @@ function updateUnlocked(root, name, patch, system = false) {
   }
   if (patch.versionNo !== undefined) item.versionNo = String(patch.versionNo || '').trim()
   if (patch.requirements !== undefined) item.requirements = normalizeRequirementCodes(patch.requirements)
+  if (patch.versions !== undefined) item.versions = normalizeProjectVersions(root, patch.versions)
   if (patch.title !== undefined) item.title = String(patch.title || '').trim() || item.name
   if (patch.goal !== undefined) item.goal = String(patch.goal || '')
   if (patch.owner !== undefined) item.owner = String(patch.owner || '')
@@ -159,15 +163,81 @@ export function assignMilestone(root, name, input) {
 export function removeMilestone(root, name) {
   return withMilestoneLock(root, name, () => {
     const item = readMilestone(root, name)
-    fs.rmSync(store.paths.milestoneFile(root, item.name))
-    return { name: item.name }
+    const deletedAt = new Date().toISOString()
+    const dest = path.join(store.paths.milestoneTrash(root), `${deletedAt.replace(/[:.]/g, '-')}__${item.name}`)
+    fs.mkdirSync(dest, { recursive: true })
+    fs.writeFileSync(path.join(dest, '.deleted.json'), stringify({ name: item.name, deletedAt }, 'milestone-trash'), 'utf8')
+    fs.renameSync(store.paths.milestoneFile(root, item.name), path.join(dest, 'milestone.json'))
+    return { name: item.name, deletedAt }
   })
+}
+
+export function listDeletedMilestones(root) {
+  const base = store.paths.milestoneTrash(root)
+  if (!fs.existsSync(base)) return []
+  return fs.readdirSync(base, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => {
+      const dir = path.join(base, entry.name)
+      try {
+        const meta = parse(fs.readFileSync(path.join(dir, '.deleted.json'), 'utf8'), '.deleted.json')
+        const item = parse(fs.readFileSync(path.join(dir, 'milestone.json'), 'utf8'), 'milestone.json')
+        return { ...meta, id: entry.name, title: item.title, project: item.project || '', versionNo: item.versionNo || '', status: item.status }
+      } catch {
+        return null
+      }
+    })
+    .filter(Boolean)
+    .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
+}
+
+export function restoreMilestone(root, id) {
+  if (!/^[A-Za-z0-9._-]{8,512}$/.test(String(id || ''))) throw err.bad('MILESTONE_TRASH_ID_INVALID', '回收站记录编号不合法')
+  const dir = path.join(store.paths.milestoneTrash(root), id)
+  if (!fs.existsSync(path.join(dir, 'milestone.json'))) throw err.notFound('回收站中的迭代')
+  const item = parse(fs.readFileSync(path.join(dir, 'milestone.json'), 'utf8'), 'milestone.json')
+  if (milestoneExists(root, item.name)) throw err.conflict('MILESTONE_EXISTS', `迭代「${item.name}」已被重新占用，无法恢复`)
+  fs.renameSync(path.join(dir, 'milestone.json'), store.paths.milestoneFile(root, item.name))
+  fs.rmSync(dir, { recursive: true, force: true })
+  return { name: item.name }
 }
 
 export function inspectMilestone(root, input) {
   const item = typeof input === 'string' ? readMilestone(root, input) : normalizeStoredMilestone(input)
   const warnings = []
   if (item.project !== undefined && !milestoneRequirementCodes(item).length) warnings.push({ code: 'MILESTONE_SCOPE_EMPTY', message: '尚未关联本轮需求' })
+  const versions = (item.versions || []).map((entry) => {
+    let version
+    try { version = store.readVersion(root, entry.project, entry.version) }
+    catch (error) {
+      if (error.code !== 'NOT_FOUND' && error.code !== 'ENOENT') throw error
+      warnings.push({ code: 'VERSION_MISSING', ...entry, message: `${entry.project}/${entry.version} 已不存在` })
+      return { ...entry, missing: true }
+    }
+    if (version.status === 'VOID') warnings.push({ code: 'VERSION_VOID', ...entry, message: `关联版本 ${entry.project}/${entry.version} 已废弃` })
+    return {
+      project: entry.project,
+      version: entry.version,
+      title: version.title,
+      status: version.status,
+      display: rules.displayStatus(version, store.readBaseline(root, entry.project)),
+      reviewStatus: version.reviewStatus,
+      createdAt: version.createdAt,
+      updatedAt: version.updatedAt,
+      currentBaseline: store.readBaseline(root, entry.project) === entry.version,
+      platforms: store.listVersionPlatforms(root, entry.project, entry.version),
+      hasSpec: store.readSpec(root, entry.project, entry.version).trim().length > 0,
+      hasOffline: offline.hasOffline(root, entry.project, entry.version),
+      requirements: (version.requirements || []).map((r) => {
+        const code = typeof r === 'string' ? r : r.code
+        try { const req = readRequirement(root, code); return { code, title: req.title } }
+        catch { return { code, title: '' } }
+      }),
+      attachments: (version.attachments || []).map((a) => ({
+        name: a.name, size: a.size, contentType: a.contentType, addedAt: a.addedAt, addedBy: a.addedBy,
+      })),
+    }
+  })
   const details = item.items.map((entry) => {
     let version
     try { version = store.readVersion(root, entry.project, entry.version) }
@@ -183,12 +253,13 @@ export function inspectMilestone(root, input) {
     const linkMissing = !(version.requirements || []).some(r => (typeof r === 'string' ? r : r.code) === entry.requirement)
     return { ...entry, linkMissing, versionTitle: version.title, versionStatus: version.status, reviewStatus: version.reviewStatus, currentBaseline: baseline }
   })
-  return { ...item, items: details, warnings, ready: warnings.length === 0 }
+  return { ...item, versions, items: details, warnings, ready: warnings.length === 0 }
 }
 
 function normalizeStoredMilestone(input = {}) {
   return {
     ...input,
+    versions: Array.isArray(input.versions) ? input.versions : [],
     goal: String(input.goal || ''),
     owner: String(input.owner || ''),
     status: normalizeMilestoneStatus(input.status),
@@ -219,6 +290,24 @@ export function normalizePlatform(value) {
 
 export function milestoneRequirementCodes(item) {
   return [...new Set(Array.isArray(item.requirements) ? item.requirements : (item.items || []).map(entry => entry.requirement))]
+}
+
+// A project version attached to an iteration exposes its prototype, spec and attachments,
+// without requiring a requirement-to-prototype mapping in the iteration scope.
+export function normalizeProjectVersions(root, versions) {
+  if (versions === undefined) return []
+  if (!Array.isArray(versions)) throw err.bad('MILESTONE_VERSIONS_INVALID', '项目版本关联必须为数组')
+  const out = []
+  const seen = new Set()
+  for (const raw of versions) {
+    const project = String(raw?.project || '').trim()
+    const version = String(raw?.version || '').trim()
+    if (!project || !version) throw err.bad('MILESTONE_VERSIONS_INVALID', '项目版本关联需要项目和版本号')
+    store.readVersion(root, project, version)
+    const key = `${project}:${version}`
+    if (!seen.has(key)) { seen.add(key); out.push({ project, version }) }
+  }
+  return out
 }
 
 function normalizeRequirementCodes(values = []) {

@@ -30,6 +30,7 @@ export type PrototypeEditorDrawerProps = {
   open: boolean;
   slug: string;
   versionNo: string;
+  platform?: string;
   editable: boolean;
   hasOffline: boolean;
   maxFileBytes: number;
@@ -141,6 +142,7 @@ export function PrototypeEditorDrawer({
   open,
   slug,
   versionNo,
+  platform = 'web',
   editable,
   hasOffline,
   maxFileBytes,
@@ -183,7 +185,7 @@ export function PrototypeEditorDrawer({
 
     void (async () => {
       try {
-        const html = await api.getHtml(slug, versionNo);
+        const html = await api.getHtml(slug, versionNo, platform);
         if (!active || requestId !== sourceRequestRef.current) return;
         setHtmlDraft(html);
         setLoaded(true);
@@ -196,7 +198,9 @@ export function PrototypeEditorDrawer({
           if (active) message.error(errorText(error, '原型已读取，但依赖检查失败'));
         }
       } catch (error) {
-        if (active) message.error(errorText(error, '读取原型文件失败'));
+        if (active && platform === 'mobile' && (error as { status?: number })?.status === 404) {
+          setLoaded(true);
+        } else if (active) message.error(errorText(error, '读取原型文件失败'));
       } finally {
         if (active) setLoading(false);
       }
@@ -206,7 +210,7 @@ export function PrototypeEditorDrawer({
       active = false;
       sourceRequestRef.current += 1;
     };
-  }, [open, slug, versionNo]);
+  }, [open, slug, versionNo, platform]);
 
   const inspectDraft = async (noisy = false) => {
     const requestId = ++sourceRequestRef.current;
@@ -306,7 +310,7 @@ export function PrototypeEditorDrawer({
 
     setSaving(true);
     try {
-      const nextVersion = await api.replaceHtml(slug, versionNo, htmlDraft);
+      const nextVersion = await api.replaceHtml(slug, versionNo, htmlDraft, platform);
       message.success('原型文件已保存，预览已刷新');
       await onSaved(nextVersion);
       onClose();
@@ -320,11 +324,11 @@ export function PrototypeEditorDrawer({
   return (
     <Drawer
       open={open}
-      title="修改原型文件"
-      width="min(620px, 100vw)"
+      title={platform === 'mobile' ? '移动端原型文件' : '修改原型文件'}
+      size="min(620px, 100vw)"
       destroyOnHidden
       closable={!saving}
-      maskClosable={!saving}
+      mask={{ closable: !saving }}
       onClose={onClose}
       footer={(
         <div style={layout.footer}>
@@ -346,10 +350,10 @@ export function PrototypeEditorDrawer({
       <Spin spinning={loading}>
         <div style={layout.body}>
           {hasOffline ? (
-            <Alert type="warning" showIcon message="保存后会清理旧离线版，需要时可重新生成。" />
+            <Alert type="warning" showIcon title="保存后会清理旧离线版，需要时可重新生成。" />
           ) : null}
           {!editable ? (
-            <Alert type="info" showIcon message="当前版本不可修改原型文件；请先恢复为编辑中或新建版本。" />
+            <Alert type="info" showIcon title="当前版本不可修改原型文件；请先恢复为编辑中或新建版本。" />
           ) : null}
 
           <Segmented<SourceMode>
@@ -455,7 +459,7 @@ export function PrototypeEditorDrawer({
             <Alert
               type="warning"
               showIcon
-              message={`检测到 ${externalRefs.length} 个外部依赖，保存后可在预览区重新生成离线版。`}
+              title={`检测到 ${externalRefs.length} 个外部依赖，保存后可在预览区重新生成离线版。`}
               description={(
                 <ul style={layout.refs}>
                   {externalRefs.map((item, index) => (

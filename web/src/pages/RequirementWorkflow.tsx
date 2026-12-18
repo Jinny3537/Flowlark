@@ -1,7 +1,8 @@
+import { CompatList } from '@/components/CompatList';
 import { contextualRoute } from './workflowModel.js';
 import AssignIterationDialog from './AssignIterationDialog';
 import { useState } from 'react';
-import { Alert, App, Button, Form, Input, List, Modal, Select, Space, Tag, Typography } from 'antd';
+import { Alert, App, Button, Form, Input, Modal, Select, Space, Tag, Typography } from 'antd';
 import { Link, useLocation } from 'react-router-dom';
 import { api } from '@/services/api';
 import { useTeamAccess } from '@/runtime/TeamAccess';
@@ -26,7 +27,7 @@ export function RequirementActions({ item, writable, onChanged }: { item: any; w
         content: <div><p>关联 {impact.versions.length} 个原型版本、{impact.milestones.length} 个迭代、{impact.externalTasks.length} 个研发任务。原型文件与历史记录保留。</p>
           {impact.milestones.map((m: any) => <p key={m.name}>{m.title} · {phase[m.status] || m.status}</p>)}
           {impact.external ? <p>只删除本地副本，后续同步将跳过此需求；恢复后可继续同步。</p> : null}
-          {!impact.canDelete ? <Alert type="warning" message="已冻结或进行中的迭代仍在引用，请先在迭代中调整范围；也可归档需求。" /> : null}</div>,
+          {!impact.canDelete ? <Alert type="warning" title="已冻结或进行中的迭代仍在引用，请先在迭代中调整范围；也可归档需求。" /> : null}</div>,
         onOk: () => run('delete') });
     } catch (e) { message.error(e instanceof Error ? e.message : '无法检查关联影响'); }
     finally { setBusy(false); }
@@ -80,9 +81,9 @@ export default function RequirementWorkflow({ item, writable, onChanged }: { ite
     guest: '查看需求、归档原型与协作进展；团队模式开启时可以提交评论。'
   };
   return <div className="fl-detail-stack">
-    <Alert type="info" showIcon message={roleCopy[session?.role || 'guest']} />
-    {error ? <Alert type="error" message={error} closable onClose={() => setError('')} /> : null}
-    {item.deletedAt ? <Alert type="warning" message="需求已在回收站，历史引用保留；恢复后可继续编辑和同步。" /> : item.archivedAt ? <Alert type="info" message="需求已归档，不影响历史版本与同步。" /> : null}
+    <Alert type="info" showIcon title={roleCopy[session?.role || 'guest']} />
+    {error ? <Alert type="error" title={error} closable onClose={() => setError('')} /> : null}
+    {item.deletedAt ? <Alert type="warning" title="需求已在回收站，历史引用保留；恢复后可继续编辑和同步。" /> : item.archivedAt ? <Alert type="info" title="需求已归档，不影响历史版本与同步。" /> : null}
     <Space wrap>
       {item.pending?.missingPrototype ? <Tag color="orange">待关联原型</Tag> : null}
       {item.pending?.missingAcceptance ? <Tag color="orange">待补充验收标准</Tag> : null}
@@ -91,19 +92,19 @@ export default function RequirementWorkflow({ item, writable, onChanged }: { ite
     </Space>
     <section id="requirement-iterations" className="fl-detail-section"><h2>本次开发依据</h2>
       <p className="fl-muted">采用版本来自迭代明确保存的范围。归档新版或切换项目基线均不会自动替换；请进入对应迭代调整范围。</p>
-      <List dataSource={item.milestones || []} locale={{ emptyText: '尚未安排迭代，开发依据未确定。请在迭代中加入该需求及归档版本。' }} renderItem={(m: any) => <List.Item>
-        <Space direction="vertical"><Space><Link to={contextualRoute(`/milestones/${encodeURIComponent(m.name)}`, location.pathname + location.search, `需求 ${item.code}`)}>{m.title}</Link><Tag>{phase[m.status] || m.status}</Tag></Space>
+      <CompatList dataSource={item.milestones || []} locale={{ emptyText: '尚未安排迭代，开发依据未确定。请在迭代中加入该需求及归档版本。' }} renderItem={(m: any) => <CompatList.Item>
+        <Space orientation="vertical"><Space><Link to={contextualRoute(`/milestones/${encodeURIComponent(m.name)}`, location.pathname + location.search, `需求 ${item.code}`)}>{m.title}</Link><Tag>{phase[m.status] || m.status}</Tag></Space>
           {m.items.map((entry: any) => <Space wrap key={`${entry.project}/${entry.version}`}><strong>{entry.project} / {entry.version}</strong>
             <Tag>{['frozen', 'active', 'delivered', 'archived'].includes(m.status) ? '采用版本' : '候选范围'}</Tag>
             {entry.missing ? <Tag color="error">归档文件缺失</Tag> : <PrototypeLink project={entry.project} versionNo={entry.version} code={item.code} />}</Space>)}
         </Space>
-      </List.Item>} />
+      </CompatList.Item>} />
       <Space wrap>{!item.versions?.length && <Button disabled={!editable} onClick={() => void openLink()}>先关联归档原型</Button>}<Button disabled={!editable || !item.versions?.length} loading={busy} onClick={() => setIterationOpen(true)}>安排到迭代</Button><Link to="/milestones">管理迭代与采用范围</Link></Space>
     </section>
     <section id="requirement-archives" className="fl-detail-section"><Space wrap><h2>归档原型与变更</h2><Button disabled={!editable} loading={busy} onClick={() => void openLink()}>关联已有归档</Button></Space>
       <p className="fl-muted">在项目中导入外部制作完成的原型。归档时可一并选择需求、填写页面位置与承载范围。</p>
-      <List dataSource={[...(item.versions || [])].reverse()} locale={{ emptyText: '尚未关联归档版本' }} renderItem={(v: any) => <List.Item>
-        <Space direction="vertical" style={{ width: '100%' }}><Space wrap><strong>{v.project} / {v.versionNo} · {v.title}</strong>
+      <CompatList dataSource={[...(item.versions || [])].reverse()} locale={{ emptyText: '尚未关联归档版本' }} renderItem={(v: any) => <CompatList.Item>
+        <Space orientation="vertical" style={{ width: '100%' }}><Space wrap><strong>{v.project} / {v.versionNo} · {v.title}</strong>
           {item.latest?.some((x: any) => x.project === v.project && x.versionNo === v.versionNo) ? <Tag>最新归档</Tag> : null}
           {v.isBaseline ? <Tag>项目当前基线</Tag> : null}{v.status === 'VOID' ? <Tag color="error">已废弃</Tag> : null}
         </Space><Typography.Text>页面位置：{v.coverage?.location || '待补充'}</Typography.Text><Typography.Text>承载范围：{v.coverage?.scope || '待补充'}</Typography.Text>
@@ -112,29 +113,29 @@ export default function RequirementWorkflow({ item, writable, onChanged }: { ite
             <Button onClick={() => setRecordVersion(`${v.project}/${v.versionNo}`)}>查看 / 提交协作记录</Button>
             {editable ? <Button type="text" onClick={() => unlink(v)}>解除关联</Button> : null}</Space>
         </Space>
-      </List.Item>} />
+      </CompatList.Item>} />
     </section>
     <section className="fl-detail-section"><h2>反馈与角色协作</h2>
-      <List dataSource={item.questions || []} locale={{ emptyText: '暂无需求关联的问题' }} renderItem={(q: any) => <List.Item>
-        <Space direction="vertical"><Space><Tag>{q.state === 'confirmed' ? '已确认解决' : q.state === 'resolved' ? '待确认处理结果' : '待处理'}</Tag><span>{q.project} / {q.versionNo}</span></Space>
+      <CompatList dataSource={item.questions || []} locale={{ emptyText: '暂无需求关联的问题' }} renderItem={(q: any) => <CompatList.Item>
+        <Space orientation="vertical"><Space><Tag>{q.state === 'confirmed' ? '已确认解决' : q.state === 'resolved' ? '待确认处理结果' : '待处理'}</Tag><span>{q.project} / {q.versionNo}</span></Space>
           <span style={{ whiteSpace: 'pre-wrap' }}>{q.content}</span><span className="fl-muted">{q.replies.length} 条处理 / 回复</span>
           <Button onClick={() => setRecordVersion(`${q.project}/${q.versionNo}`)}>查看并回复</Button></Space>
-      </List.Item>} />
-      <List dataSource={item.feedbacks || []} locale={{ emptyText: '暂无本机标注反馈草稿' }} renderItem={(draft: any) => <List.Item>
-        <Space direction="vertical"><strong>{draft.title}</strong><span>{draft.project} / {draft.version} · {draft.description}</span>
+      </CompatList.Item>} />
+      <CompatList dataSource={item.feedbacks || []} locale={{ emptyText: '暂无本机标注反馈草稿' }} renderItem={(draft: any) => <CompatList.Item>
+        <Space orientation="vertical"><strong>{draft.title}</strong><span>{draft.project} / {draft.version} · {draft.description}</span>
           <Button disabled={!editable || busy || item.records?.some((r: any) => r.sourceFeedback?.id === draft.id)} onClick={() => void promote(draft)}>转为可追踪协作问题</Button></Space>
-      </List.Item>} />
+      </CompatList.Item>} />
       <label>选择协作版本<Select aria-label="选择协作版本" style={{ width: '100%' }} value={recordVersion || undefined} placeholder="选择要讨论或验收的归档版本" options={(item.versions || []).map((v: any) => ({ value: `${v.project}/${v.versionNo}`, label: `${v.project} / ${v.versionNo}` }))} onChange={setRecordVersion} /></label>
       {current ? <TeamRecords key={`${item.code}/${recordVersion}`} slug={current.project} versionNo={current.versionNo} requirement={item.code} onChanged={onChanged} /> : null}
     </section>
     <section className="fl-detail-section"><h2>研发任务与验收记录</h2>
-      <List dataSource={item.externalTasks || []} locale={{ emptyText: '暂无关联研发任务，可在迭代同步中建立关联' }} renderItem={(task: any) => <List.Item><span>{task.provider} · 任务 {task.taskId} · 远端状态 {String(task.remoteStatus ?? '未知')} · 同步于 {task.syncedAt || '未知'}</span></List.Item>} />
-      <List dataSource={(item.records || []).filter((r: any) => ['progress', 'acceptance'].includes(r.kind))} locale={{ emptyText: '暂无开发进度或验收结果，原型确认不代表研发完成或上线' }} renderItem={(r: any) => <List.Item><span>{r.kind === 'acceptance' ? '验收' : '研发'} · {r.project}/{r.versionNo} · {r.outcome || '记录'} · {r.content}</span></List.Item>} />
+      <CompatList dataSource={item.externalTasks || []} locale={{ emptyText: '暂无关联研发任务，可在迭代同步中建立关联' }} renderItem={(task: any) => <CompatList.Item><span>{task.provider} · 任务 {task.taskId} · 远端状态 {String(task.remoteStatus ?? '未知')} · 同步于 {task.syncedAt || '未知'}</span></CompatList.Item>} />
+      <CompatList dataSource={(item.records || []).filter((r: any) => ['progress', 'acceptance'].includes(r.kind))} locale={{ emptyText: '暂无开发进度或验收结果，原型确认不代表研发完成或上线' }} renderItem={(r: any) => <CompatList.Item><span>{r.kind === 'acceptance' ? '验收' : '研发'} · {r.project}/{r.versionNo} · {r.outcome || '记录'} · {r.content}</span></CompatList.Item>} />
     </section>
     <AssignIterationDialog open={iterationOpen} onClose={() => setIterationOpen(false)} source={{ requirement: item.code }} writable={editable} onChanged={onChanged} />
     <Modal title="关联归档原型" open={linkOpen} onCancel={() => setLinkOpen(false)} onOk={() => void link()} confirmLoading={busy}>
       <p>基线仅标识当前版本，仍可编辑；需要保留独立变更记录时，可归档新版本并关联本次变更。</p>
-      {error ? <Alert type="error" message={error} /> : null}
+      {error ? <Alert type="error" title={error} /> : null}
       <Form form={form} layout="vertical">
         <Form.Item name="project" label="项目" rules={[{ required: true }]}><Select options={projects.map(p => ({ value: p.slug, label: p.name }))} onChange={async value => {
           setVersions([]); form.setFieldValue('versionNo', undefined);

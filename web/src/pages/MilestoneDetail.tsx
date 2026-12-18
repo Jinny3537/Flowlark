@@ -1,7 +1,7 @@
 import { Link, useLocation, useSearchParams, useNavigate, useParams } from 'react-router-dom';
-import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd';
-import { DeleteOutlined, EditOutlined, ExportOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from 'antd';
+import { DeleteOutlined, EditOutlined, ExportOutlined, SendOutlined } from '@ant-design/icons';
+import { useCallback, useEffect, useState } from 'react';
 import { FormalReleaseDialog } from '@/components/FormalReleaseDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { State } from '@/components/State';
@@ -12,16 +12,15 @@ import { errorText } from '@/services/requestModel.js';
 import { fmtTime, textOf } from '@/utils/format';
 import {
   milestoneItemAction,
-  milestoneItems,
   milestoneReleaseState,
   withoutMilestoneItem,
 } from './milestoneModel.js';
 import { MilestonePlatformFields } from './MilestonePlatformFields';
 import { MilestoneSyncPanel } from './MilestoneSyncPanel';
-import { IterationRequirementsDialog } from './IterationRequirementsDialog';
 import { SourceContext, MilestoneDeliveries } from './WorkflowLinks';
 import { contextualRoute, milestoneRowId, scopeCounts, scopeKey, scopeLabel } from './workflowModel.js';
 import { ActiveScopeChangeDialog } from './ActiveScopeChangeDialog';
+import { MilestoneVersionDialog, MilestoneVersionLinks } from './MilestoneVersionLinks';
 
 export default function MilestoneDetail() {
   const navigate = useNavigate();
@@ -40,7 +39,6 @@ export default function MilestoneDetail() {
   const [item, setItem] = useState<any>(null);
   const [requirements, setRequirements] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
-  const [versions, setVersions] = useState<any[]>([]);
   const [preflight, setPreflight] = useState<any>(null);
   const [journal, setJournal] = useState<any>(null);
   const [execution, setExecution] = useState<any>(null);
@@ -49,19 +47,14 @@ export default function MilestoneDetail() {
   const [releaseTarget, setReleaseTarget] = useState<any>(null);
   const [releaseLoading, setReleaseLoading] = useState('');
   const [error, setError] = useState('');
-  const [addOpen, setAddOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [requirementsOpen, setRequirementsOpen] = useState(false);
   const [scopeOpen, setScopeOpen] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [versionsLoading, setVersionsLoading] = useState(false);
   const [removing, setRemoving] = useState('');
   const [exporting, setExporting] = useState(false);
-  const [form] = Form.useForm();
   const [editForm] = Form.useForm();
-  const selectedProject = Form.useWatch('project', form);
-  const versionsRequest = useRef(0);
+  const [versionLinkOpen, setVersionLinkOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     if (!name) return;
@@ -98,45 +91,6 @@ export default function MilestoneDetail() {
       setLoading(false);
     }
   }, [name, remoteTeam]);
-
-  const loadVersions = useCallback(async (project: string) => {
-    const request = ++versionsRequest.current;
-    setVersions([]);
-    form.setFieldValue('version', undefined);
-    if (!project) return;
-    setVersionsLoading(true);
-    try {
-      const nextVersions = await api.listVersions(project, { includeDraft: true, includeVoid: false });
-      if (request === versionsRequest.current) setVersions(nextVersions);
-    } catch (nextError) {
-      if (request === versionsRequest.current) message.error(errorText(nextError, '无法读取项目版本'));
-    } finally {
-      if (request === versionsRequest.current) setVersionsLoading(false);
-    }
-  }, [form, message]);
-
-  const addItem = useCallback(async () => {
-    let values: any;
-    try {
-      values = await form.validateFields();
-    } catch {
-      return;
-    }
-    setSaving(true);
-    try {
-      const items = [...milestoneItems(item.items), values];
-      await api.updateMilestone(name, { items, expectedRevision: item.revision });
-      form.resetFields();
-      setVersions([]);
-      setAddOpen(false);
-      message.success('版本已加入迭代范围');
-      await load();
-    } catch (nextError) {
-      message.error(errorText(nextError, '添加版本失败'));
-    } finally {
-      setSaving(false);
-    }
-  }, [form, item, load, message, name]);
 
   const removeItem = useCallback(async (entry: any) => {
     const key = `${entry.requirement}:${entry.project}:${entry.version}`;
@@ -179,6 +133,19 @@ export default function MilestoneDetail() {
       setExporting(false);
     }
   }, [message, name]);
+
+  const remove = useCallback(async () => {
+    setDeleting(true);
+    try {
+      await api.removeMilestone(name);
+      message.success(`已删除迭代「${item?.title || name}」，可在回收站恢复`);
+      navigate('/milestones');
+    } catch (nextError) {
+      message.error(errorText(nextError, '删除迭代失败'));
+    } finally {
+      setDeleting(false);
+    }
+  }, [item?.title, message, name]);
 
   const savePlan = useCallback(async () => {
     let values: any;
@@ -229,10 +196,16 @@ export default function MilestoneDetail() {
         actions={item ? (
           <Space wrap>
             <Button icon={<EditOutlined />} disabled={!editable} onClick={openEdit}>编辑计划</Button>
-            {item.project ? <Button type="primary" disabled={!editable} onClick={() => setRequirementsOpen(true)}>关联需求</Button> : null}
-            <Button icon={<PlusOutlined />} disabled={!editable} onClick={() => setAddOpen(true)}>添加原型交付物</Button>
-            {item.status === 'active' ? <Button danger icon={<EditOutlined />} disabled={!writable} onClick={() => item.project ? setRequirementsOpen(true) : setScopeOpen(true)}>变更范围</Button> : null}
-            <Button icon={<PlusOutlined />} disabled={!editable} onClick={() => setAddOpen(true)}>添加需求与原型</Button>
+            <Popconfirm
+              title={`删除迭代「${item.title || item.name}」？`}
+              description="迭代将移入回收站，需求范围与项目版本关联会一并保留在回收站记录中。"
+              okText="删除"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void remove()}
+            >
+              <Button danger icon={<DeleteOutlined />} loading={deleting} disabled={!writable}>删除</Button>
+            </Popconfirm>
             {item.status === 'active' ? <Button danger icon={<EditOutlined />} disabled={!writable} onClick={() => setScopeOpen(true)}>变更范围</Button> : null}
             <Button type="primary" disabled={!writable} onClick={() => navigate(contextualRoute(`/deliveries?prepare=${encodeURIComponent(name)}`, location.pathname + location.search, `迭代 ${name}`))}>准备交付包</Button>
             <Button icon={<ExportOutlined />} loading={exporting} disabled={!writable} onClick={exportPackage}>导出迭代包</Button>
@@ -258,6 +231,11 @@ export default function MilestoneDetail() {
               <Descriptions.Item label="同步时间">{item?.external?.syncedAt ? fmtTime(item.external.syncedAt) : '尚未同步'}</Descriptions.Item>
             </Descriptions>
           </section>
+          <MilestoneVersionLinks
+            item={item}
+            writable={writable}
+            onManage={() => setVersionLinkOpen(true)}
+          />
           {item?.project ? <section className="fl-detail-section">
             <h2>关联需求 · {item.requirements?.length || 0}</h2>
             <Table rowKey="code" size="small" dataSource={requirements.filter(r => item.requirements?.includes(r.code))} locale={{ emptyText: '尚未关联需求' }}
@@ -284,16 +262,16 @@ export default function MilestoneDetail() {
               className="fl-milestone-warnings"
               type="warning"
               showIcon
-              message={`${item.warnings.length} 项交付风险`}
+              title={`${item.warnings.length} 项交付风险`}
               description={<ul>{item.warnings.map((warning: any, index: number) => <li key={`${warning.code}-${warning.project}-${warning.version}-${index}`}>{warning.message}</li>)}</ul>}
             />
           ) : null}
           <section className="fl-detail-section">
-            <h2>本次需求与原型</h2><p>{scopeCounts(item?.items).requirements} 条需求 · {scopeCounts(item?.items).projects} 个项目 · {scopeCounts(item?.items).versions} 个原型版本 · {scopeLabel(item?.status)}</p>
+            <h2>项目版本与需求范围</h2><p>需求、原型版本及文档沿用项目中的既有关联，本页仅展示当前迭代范围。{scopeCounts(item?.items).requirements} 条需求 · {scopeCounts(item?.items).projects} 个项目 · {scopeCounts(item?.items).versions} 个原型版本 · {scopeLabel(item?.status)}</p>
             <Table
               rowKey={(entry: any) => `${entry.requirement}:${entry.project}:${entry.version}`}
               pagination={false}
-              locale={{ emptyText: <Space direction="vertical"><span>本轮尚未安排需求与原型</span><Button disabled={!editable} onClick={() => setAddOpen(true)}>添加需求与原型</Button></Space> }}
+              locale={{ emptyText: <Space orientation="vertical"><span>项目尚未形成可带入本轮的需求与原型范围，请先在项目管理中维护关联关系。</span>{item?.project ? <Button type="link" onClick={() => navigate(`/projects/${encodeURIComponent(item.project)}`)}>前往项目管理</Button> : null}</Space> }}
               onRow={(entry: any) => ({ id: milestoneRowId(entry), className: params.get('focus') === scopeKey(entry) ? 'fl-scope-selected' : '' })}
               dataSource={item?.items || []}
               columns={[
@@ -421,8 +399,16 @@ export default function MilestoneDetail() {
         </Form>
       </Modal>
 
-      {item?.project ? <IterationRequirementsDialog open={requirementsOpen} item={item} requirements={requirements} onClose={() => setRequirementsOpen(false)} onChanged={load} /> : null}
-
+      {item ? (
+        <MilestoneVersionDialog
+          open={versionLinkOpen}
+          item={item}
+          projects={projects}
+          writable={writable && editable}
+          onClose={() => setVersionLinkOpen(false)}
+          onChanged={load}
+        />
+      ) : null}
       {item ? (
         <ActiveScopeChangeDialog
           open={scopeOpen}
@@ -435,44 +421,6 @@ export default function MilestoneDetail() {
         />
       ) : null}
 
-      <Modal
-        title="添加需求版本"
-        open={addOpen}
-        confirmLoading={saving}
-        okButtonProps={{ disabled: !editable }}
-        onOk={addItem}
-        onCancel={() => setAddOpen(false)}
-      >
-        <Form form={form} layout="vertical">
-          <Form.Item name="requirement" label="需求" rules={[{ required: true, message: '请选择需求' }]}>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder="选择需求"
-              options={requirements.filter((requirement) => !item?.project || item.requirements?.includes(requirement.code)).map((requirement) => ({ value: requirement.code, label: `${requirement.code} · ${requirement.title}` }))}
-            />
-          </Form.Item>
-          <Form.Item name="project" label="项目" rules={[{ required: true, message: '请选择项目' }]}>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder="选择项目"
-              options={projects.map((project) => ({ value: project.slug, label: project.name || project.slug }))}
-              onChange={loadVersions}
-            />
-          </Form.Item>
-          <Form.Item name="version" label="版本" rules={[{ required: true, message: '请选择版本' }]}>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder={selectedProject ? '选择版本' : '请先选择项目'}
-              disabled={!selectedProject}
-              loading={versionsLoading}
-              options={versions.map((version) => ({ value: version.versionNo, label: `${version.versionNo} · ${version.title}` }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
     </main>
   );
 }

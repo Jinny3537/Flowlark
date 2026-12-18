@@ -19,7 +19,7 @@ export function VersionHistoryDrawer({
     <Drawer
       open={open}
       title="当前版本的修改历史"
-      width={520}
+      size={520}
       destroyOnHidden
       onClose={onClose}
     >

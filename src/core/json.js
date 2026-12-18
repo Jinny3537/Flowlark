@@ -19,7 +19,7 @@ const KEY_ORDER = {
   requirement: ['code', 'title', 'description', 'project', 'module', 'type', 'priority', 'owner', 'dueDate', 'statusOverride', 'external', 'externalTasks', 'url', 'createdAt', 'updatedAt'],
   externalTask: ['provider', 'server', 'projectId', 'taskId', 'revision', 'remoteStatus', 'url', 'lastSyncHash', 'syncedAt'],
   milestone: ['name', 'title', 'goal', 'owner', 'status', 'startAt', 'endAt', 'items', 'external', 'createdAt', 'updatedAt'],
-  snapshot: ['name', 'title', 'milestone', 'items', 'changesDigest', 'createdAt', 'createdBy'],
+  snapshot: ['schemaVersion', 'deliveryPackageVersion', 'name', 'title', 'milestone', 'purpose', 'audience', 'summary', 'nonGoals', 'constraints', 'acceptance', 'openQuestions', 'risks', 'supersedes', 'items', 'requirements', 'versions', 'warnings', 'files', 'context', 'changesDigest', 'contentDigest', 'createdAt', 'createdBy'],
   attachment: ['name', 'size', 'contentType', 'addedAt', 'addedBy'],
   mcp: ['schemaVersion', 'servers', 'capabilities']
 }

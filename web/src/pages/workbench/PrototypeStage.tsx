@@ -262,7 +262,7 @@ export function PrototypeStage({
           type={version?.hasOffline ? 'info' : 'warning'}
           showIcon
           className={styles.compactNotice}
-          message={(
+          title={(
             <div className={styles.noticeRow}>
               <span>{externalRefs.length} 个外部资源{version?.hasOffline ? ' · 离线版已就绪' : ''}</span>
               {!version?.hasOffline ? (

@@ -126,77 +126,112 @@ export default function ActionCenter() {
           className="fl-dashboard-alert"
           type="warning"
           showIcon
-          message={warning}
+          title={warning}
           description="已保留其他可用数据，可以刷新后重试。"
         />
       ) : null}
 
       <State loading={loading} error={error} onRetry={load} empty={false}>
-        {remote ? <RoleWorkspace role={role} projects={data.projects} requirements={data.requirements} /> : <section className="fl-dashboard-grid">
-          <div className="fl-dashboard-main">
-            <section className="fl-dashboard-panel">
-              <div className="fl-section-head">
-                <div><h2>最近工作</h2><p>按最近修改时间排列，每个项目只显示一次</p></div>
-                <Button type="link" onClick={() => navigate('/projects')}>查看全部项目</Button>
+        {remote ? <RoleWorkspace role={role} projects={data.projects} requirements={data.requirements} /> : <>
+          <section className="fl-dashboard-hero" aria-label="今日焦点">
+            <div className="fl-dashboard-hero-copy">
+              <span className="fl-dashboard-hero-kicker"><span className="fl-dashboard-hero-pulse" aria-hidden="true" /> 工作区节奏</span>
+              <h2>{data.recentWork.length ? '今天，从最近的版本继续' : '今天，从建立第一个基线开始'}</h2>
+              <p>{data.recentWork.length
+                ? `继续处理 ${data.recentWork[0].projectName}，把最新变更推进到可追溯的原型版本。`
+                : '创建一个项目并归档首个版本，后续的需求、迭代和交付都会围绕它展开。'}</p>
+              <div className="fl-dashboard-hero-actions">
+                <Button
+                  type="primary"
+                  icon={<ArrowRightOutlined />}
+                  iconPlacement="end"
+                  onClick={() => navigate(data.recentWork.length ? projectContinueRoute(data.recentWork[0]) : '/projects')}
+                >
+                  {data.recentWork.length ? '继续最近工作' : '进入项目'}
+                </Button>
+                <span>{pendingBaseline ? `${pendingBaseline} 个项目待定基线` : '活跃项目均已设置基线'}</span>
               </div>
-              {data.recentWork.length ? (
-                <div className="fl-recent-work-list">
-                  {data.recentWork.map((item) => (
-                    <button
-                      className="fl-recent-work-item"
-                      type="button"
-                      key={item.slug}
-                      aria-label={`继续处理 ${item.projectName}${item.targetVersionNo ? ` ${item.targetVersionNo}` : ''}`}
-                      onClick={() => navigate(projectContinueRoute(item))}
-                    >
-                      <span className="fl-recent-work-identity">
-                        <strong>{item.projectName}</strong>
-                        <span className="fl-mono">{item.projectCode}</span>
-                      </span>
-                      <span className="fl-recent-work-version">
-                        <span className="fl-recent-work-version-head">
-                          <strong className="fl-mono">{item.targetVersionNo || '暂无版本'}</strong>
-                          {item.targetDisplay ? (
-                            <Tag color={item.targetDisplay.color}>
-                              {item.targetDisplay.short || item.targetDisplay.label}
-                            </Tag>
-                          ) : null}
+            </div>
+            <div className="fl-dashboard-hero-rail">
+              <div className="fl-dashboard-hero-status">
+                <span>本地服务</span>
+                <strong className={data.health ? 'is-online' : ''}>{data.health ? '已连接' : '离线'}</strong>
+              </div>
+              <div className="fl-dashboard-hero-status">
+                <span>当前权限</span>
+                <strong>{data.health?.canWrite === false ? '只读' : data.health ? '可写' : '—'}</strong>
+              </div>
+              <div className="fl-dashboard-hero-status">
+                <span>本周交付</span>
+                <strong>{data.deliveries.length ? `${data.deliveries.length} 个快照` : '尚未创建'}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section className="fl-dashboard-grid">
+            <div className="fl-dashboard-main">
+              <section className="fl-dashboard-panel">
+                <div className="fl-section-head">
+                  <div><h2>最近工作</h2><p>按最近修改时间排列，每个项目只显示一次</p></div>
+                  <Button type="link" onClick={() => navigate('/projects')}>查看全部项目</Button>
+                </div>
+                {data.recentWork.length ? (
+                  <div className="fl-recent-work-list">
+                    {data.recentWork.map((item) => (
+                      <button
+                        className="fl-recent-work-item"
+                        type="button"
+                        key={item.slug}
+                        aria-label={`继续处理 ${item.projectName}${item.targetVersionNo ? ` ${item.targetVersionNo}` : ''}`}
+                        onClick={() => navigate(projectContinueRoute(item))}
+                      >
+                        <span className="fl-recent-work-identity">
+                          <strong>{item.projectName}</strong>
+                          <span className="fl-mono">{item.projectCode}</span>
                         </span>
-                        <span>{item.targetVersionTitle || '进入项目继续处理'}</span>
-                        <small>{item.activityDetail || `当前基线 ${item.baselineVersionNo || '未设置'}`}</small>
-                      </span>
-                      <span className="fl-recent-work-time">
-                        <small>最近更新</small>
-                        <strong>{fmtTime(item.activityAt)}</strong>
-                      </span>
-                      <span className="fl-recent-work-action">继续处理 <ArrowRightOutlined /></span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="fl-dashboard-empty">
-                  <strong>还没有可继续的项目</strong>
-                  <span>创建或更新项目后，最近工作会显示在这里。</span>
-                  <Button type="primary" onClick={() => navigate('/projects')}>进入项目</Button>
-                </div>
-              )}
-            </section>
-          </div>
+                        <span className="fl-recent-work-version">
+                          <span className="fl-recent-work-version-head">
+                            <strong className="fl-mono">{item.targetVersionNo || '暂无版本'}</strong>
+                            {item.targetDisplay ? (
+                              <Tag color={item.targetDisplay.color}>
+                                {item.targetDisplay.short || item.targetDisplay.label}
+                              </Tag>
+                            ) : null}
+                          </span>
+                          <span>{item.targetVersionTitle || '进入项目继续处理'}</span>
+                          <small>{item.activityDetail || `当前基线 ${item.baselineVersionNo || '未设置'}`}</small>
+                        </span>
+                        <span className="fl-recent-work-time">
+                          <small>最近更新</small>
+                          <strong>{fmtTime(item.activityAt)}</strong>
+                        </span>
+                        <span className="fl-recent-work-action">继续处理 <ArrowRightOutlined /></span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="fl-dashboard-empty">
+                    <strong>还没有可继续的项目</strong>
+                    <span>创建或更新项目后，最近工作会显示在这里。</span>
+                    <Button type="primary" onClick={() => navigate('/projects')}>进入项目</Button>
+                  </div>
+                )}
+              </section>
+            </div>
 
-          <aside className="fl-dashboard-aside">
-            <section className="fl-dashboard-panel">
-              <div className="fl-section-head"><div><h2>工作区状态</h2><p>本地服务与写入能力</p></div></div>
-              <div className="fl-status-list">
-                <div className="fl-status-row"><span>服务</span><Tag color={data.health ? 'success' : 'default'} icon={data.health ? <CheckCircleOutlined aria-hidden="true" /> : <DisconnectOutlined aria-hidden="true" />}>{data.health ? '已连接' : '离线'}</Tag></div>
-                <div className="fl-status-row"><span>工作区</span><strong>{data.health?.repoName || '未读取'}</strong></div>
-                <div className="fl-status-row"><span>权限</span><strong>{data.health?.canWrite === false ? '只读' : data.health ? '可写' : '-'}</strong></div>
-                <div className="fl-status-row"><span>版本</span><strong className="fl-mono">{data.health?.version ? `v${data.health.version}` : '-'}</strong></div>
-              </div>
-            </section>
-          </aside>
-        </section>
-
-        }
+            <aside className="fl-dashboard-aside">
+              <section className="fl-dashboard-panel">
+                <div className="fl-section-head"><div><h2>工作区状态</h2><p>本地服务与写入能力</p></div></div>
+                <div className="fl-status-list">
+                  <div className="fl-status-row"><span>服务</span><Tag color={data.health ? 'success' : 'default'} icon={data.health ? <CheckCircleOutlined aria-hidden="true" /> : <DisconnectOutlined aria-hidden="true" />}>{data.health ? '已连接' : '离线'}</Tag></div>
+                  <div className="fl-status-row"><span>工作区</span><strong>{data.health?.repoName || '未读取'}</strong></div>
+                  <div className="fl-status-row"><span>权限</span><strong>{data.health?.canWrite === false ? '只读' : data.health ? '可写' : '-'}</strong></div>
+                  <div className="fl-status-row"><span>版本</span><strong className="fl-mono">{data.health?.version ? `v${data.health.version}` : '-'}</strong></div>
+                </div>
+              </section>
+            </aside>
+          </section>
+        </>}
 
         <section className="fl-metric-grid fl-metric-grid-secondary" aria-label="工作台指标">
           <MetricCard icon={<FolderOutlined />} label="活跃项目" value={data.projects.length} hint={`${pendingBaseline} 个待定基线`} to="/projects" />

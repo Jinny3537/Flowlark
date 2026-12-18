@@ -11,6 +11,7 @@ import { startWecomMcpSidecar, unavailableWecomMcp } from '../core/wecom-mcp-man
 import { buildApi } from './routes.js'
 import { sendJson, sendError } from './router.js'
 import { prototypeEdits, editsRuntimeScript, injectBeforeBodyEnd } from './prototype-edits.js'
+import { compatiblePreviewHtml } from './preview-compat.js'
 
 const WEB_DIST = fileURLToPath(new URL('../../web/dist/', import.meta.url))
 
@@ -279,13 +280,14 @@ export async function startServer(root, {
     }
     const slug = decodeURIComponent(m[1])
     const no = decodeURIComponent(m[2])
+    const platform = store.assertPlatform(url.searchParams.get('platform') || 'web')
     const wantOffline = url.searchParams.get('offline') === '1'
     const editMode = url.searchParams.get('edit') === '1'
 
     let buf = null
     try {
       buf = wantOffline ? offline.readOffline(root, slug, no) : null
-      if (!buf) buf = store.readHtml(root, slug, no)
+      if (!buf) buf = store.readHtml(root, slug, no, platform)
     } catch {
       buf = null
     }
@@ -298,7 +300,8 @@ export async function startServer(root, {
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store'
     })
-    res.end(editMode ? editablePreviewHtml(buf) : buf)
+    // Apply after constructing the editor so its saved source excludes our shim.
+    res.end(compatiblePreviewHtml(editMode ? editablePreviewHtml(buf) : buf))
   })
 
   // previewPort 传 0 时真实端口要等 listen 之后才知道，所以用取值函数延迟解析，

@@ -42,6 +42,7 @@ const COMMANDS = {
   req: cmdRequirements.requirement,
   milestone: cmdMilestones.milestone,
   export: cmdExport.exportPackage,
+  context: cmdExport.deliveryContext,
   workspace: cmdWorkspaces.workspace,
   mirror: cmdWorkspaces.mirror,
   // Git

@@ -1,13 +1,14 @@
+import { CompatList } from '@/components/CompatList';
 import {
   BranchesOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
   CopyOutlined,
-  ExclamationCircleOutlined,
+  InfoCircleOutlined,
   ReloadOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { App, Alert, Button, Divider, Drawer, Form, Input, List, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
+import { App, Alert, Button, Divider, Drawer, Form, Input, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useAppRuntime } from '@/runtime/AppRuntime';
 import { api } from '@/services/api';
@@ -192,7 +193,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
   const checks = doctor?.checks || [];
   const renderCheckIcon = (level: string) => {
     if (level === 'ok') return <CheckCircleOutlined style={{ color: 'var(--pw-color-success)' }} />;
-    if (level === 'warn') return <ExclamationCircleOutlined style={{ color: 'var(--pw-color-warning)' }} />;
+    if (level === 'warn') return <InfoCircleOutlined style={{ color: 'var(--pw-color-warning)' }} />;
     return <CloseCircleOutlined style={{ color: 'var(--pw-color-danger)' }} />;
   };
 
@@ -210,7 +211,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
       className="fl-drawer-alert"
       type="warning"
       showIcon
-      message="当前 Git 身份是只读"
+      title="当前 Git 身份是只读"
       description="Flowlark 已提前拦截写操作，避免产生推不上去的本地改动。"
       action={<Button size="small" loading={busy} onClick={() => void refreshPermission()}>刷新</Button>}
     />
@@ -231,7 +232,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         <Alert
           type="error"
           showIcon
-          message="系统里没有找到 Git"
+          title="系统里没有找到 Git"
           description="macOS 在终端运行 xcode-select --install 即可安装；其他系统见 git-scm.com/downloads。装好后回来重新检测。"
         />
         <Button className="fl-drawer-actions" block icon={<ReloadOutlined />} onClick={() => void load()}>重新检测</Button>
@@ -243,7 +244,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         <Alert
           type="info"
           showIcon
-          message="这个仓库还没纳入 Git"
+          title="这个仓库还没纳入 Git"
           description="纳入之后，团队协作、历史追溯、冲突处理都由 Git 承担。下面一步完成初始化、身份和首次提交。"
         />
         <Form form={form} layout="vertical" className="fl-drawer-actions" onFinish={() => void initialize()}>
@@ -267,7 +268,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         <Alert
           type="warning"
           showIcon
-          message="还没有配置提交身份"
+          title="还没有配置提交身份"
           description="Git 需要知道每次提交是谁做的，没有身份它会拒绝提交。填一次就好。"
         />
         <Form form={form} layout="vertical" className="fl-drawer-actions" onFinish={() => void saveIdentity()}>
@@ -288,7 +289,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         <Alert
           type={conflicts.length ? 'warning' : 'success'}
           showIcon
-          message={conflicts.length ? `${conflicts.length} 个文件需要处理` : '冲突都解决了，还差最后一步'}
+          title={conflicts.length ? `${conflicts.length} 个文件需要处理` : '冲突都解决了，还差最后一步'}
           description={conflicts.length
             ? '基线冲突可以直接选一边；其余的用编辑器改完，回来点“我改好了”。'
             : '点下面的按钮，让这次同步走完。'}
@@ -321,7 +322,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         ))}
 
         <Divider />
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
           <Button type="primary" block loading={busy} disabled={!writable || conflicts.length > 0} onClick={() => void continueSync()}>
             继续完成同步
           </Button>
@@ -351,22 +352,22 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         {!status?.clean ? (
           <section aria-label="待提交的改动">
             <Typography.Text type="secondary">待提交的改动</Typography.Text>
-            <List
+            <CompatList
               size="small"
               dataSource={files.slice(0, 15)}
               renderItem={(file: any) => (
-                <List.Item>
-                  <List.Item.Meta
+                <CompatList.Item>
+                  <CompatList.Item.Meta
                     title={<span className="fl-mono">{file.path}</span>}
                     description={file.label || file.code}
                   />
-                </List.Item>
+                </CompatList.Item>
               )}
             />
             {files.length > 15 ? <Typography.Text type="secondary">还有 {files.length - 15} 处改动</Typography.Text> : null}
           </section>
         ) : (
-          <Alert className="fl-drawer-alert" type="success" showIcon message="工作区没有待提交改动" />
+          <Alert className="fl-drawer-alert" type="success" showIcon title="工作区没有待提交改动" />
         )}
 
         {foreignFiles.length ? (
@@ -374,7 +375,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
             className="fl-drawer-alert"
             type="info"
             showIcon
-            message={`另有 ${foreignFiles.length} 个文件不归 Flowlark 管，不会被提交`}
+            title={`另有 ${foreignFiles.length} 个文件不归 Flowlark 管，不会被提交`}
           />
         ) : null}
 
@@ -407,7 +408,7 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
         ) : null}
 
         <Divider />
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
           <Button block icon={<CopyOutlined />} loading={busy} onClick={() => void copyBrief('commit')}>复制给 AI 助理</Button>
           <Typography.Text type="secondary">
             复制的是仓库处境和容易踩错的约定，不含任何原型内容。
@@ -420,14 +421,14 @@ export function GitDrawer({ open, onClose, onChanged }: GitDrawerProps) {
 
   return (
     <Drawer
-      width={520}
+      size={520}
       title={<Space><BranchesOutlined />Git 状态</Space>}
       open={open}
       onClose={onClose}
       extra={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>}
     >
       <Spin spinning={loading}>
-        {error ? <Alert className="fl-drawer-alert" type="error" showIcon message={error} /> : null}
+        {error ? <Alert className="fl-drawer-alert" type="error" showIcon title={error} /> : null}
         {checks.length ? (
           <div className="fl-git-checks" aria-label="Git 体检结果">
             {checks.map((check: any, index: number) => (

@@ -140,7 +140,7 @@ export function McpRuntimeFields({ runtimeProfile, canWrite }: Props) {
   }
 
   if (!runtimeProfile) {
-    return <Alert type="info" showIcon message="请先填写本机运行配置标识" />;
+    return <Alert type="info" showIcon title="请先填写本机运行配置标识" />;
   }
 
   const status = diagnostic ? runtimeDiagnosticStatus(diagnostic) : null;
@@ -148,8 +148,8 @@ export function McpRuntimeFields({ runtimeProfile, canWrite }: Props) {
     <div className="fl-mcp-runtime" aria-busy={loading}>
       <div className="fl-mcp-subtitle">本机 stdio 运行配置</div>
       <p className="fl-muted">二进制路径、账号和平台地址只保存在本机；密码只进入系统钥匙串。</p>
-      {error ? <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
-      <Form<RuntimeValues> form={form} layout="vertical" disabled={!canWrite || loading} initialValues={EMPTY}>
+      {error ? <Alert type="error" showIcon title={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
+      <Form<RuntimeValues> form={form} component={false} layout="vertical" disabled={!canWrite || loading} initialValues={EMPTY}>
         <Form.Item name="command" label="MCP 可执行文件" rules={[{ required: true, whitespace: true, message: '请填写可执行文件绝对路径' }]}>
           <Input className="fl-mono" placeholder="/opt/local/assess-task-mcp" />
         </Form.Item>
@@ -167,10 +167,10 @@ export function McpRuntimeFields({ runtimeProfile, canWrite }: Props) {
         <Form.Item name="expectedSha256" label="期望 SHA-256" extra="可选；配置后文件哈希不一致将阻止运行。">
           <Input className="fl-mono" maxLength={64} />
         </Form.Item>
+        <Form.Item label="平台密码" extra="已保存的密码不会回显。">
+          <Input.Password value={password} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
+        </Form.Item>
       </Form>
-      <Form.Item label="平台密码" extra="已保存的密码不会回显。">
-        <Input.Password value={password} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
-      </Form.Item>
       <Space wrap>
         <Button type="primary" loading={saving === 'profile'} disabled={!canWrite || Boolean(saving)} onClick={() => void save()}>保存本机配置</Button>
         <Button icon={<SafetyCertificateOutlined />} loading={saving === 'diagnose'} disabled={Boolean(saving)} onClick={() => void diagnose()}>检查可执行文件</Button>
@@ -184,7 +184,7 @@ export function McpRuntimeFields({ runtimeProfile, canWrite }: Props) {
             className="fl-mcp-result"
             showIcon
             type={status.tone}
-            message={status.label}
+            title={status.label}
             description={status.messages.length ? <ul>{status.messages.map((item) => <li key={item}>{item}</li>)}</ul> : `SHA-256：${diagnostic.actualSha256 || '未读取'}`}
           />
         </div>

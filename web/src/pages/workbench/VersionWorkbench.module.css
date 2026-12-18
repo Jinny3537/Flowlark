@@ -19,7 +19,7 @@
   gap: var(--fl-s-2);
   padding: var(--fl-s-2) var(--fl-s-3);
   border-bottom: 1px solid var(--fl-line);
-  background: rgba(255, 255, 255, .96);
+  background: var(--fl-surface);
 }
 
 .toolbarIdentity {
@@ -33,7 +33,7 @@
   display: grid;
   min-width: 0;
   max-width: 260px;
-  gap: 2px;
+  gap: var(--fl-s-1);
 }
 
 .contextPath {

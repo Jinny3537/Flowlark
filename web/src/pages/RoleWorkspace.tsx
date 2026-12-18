@@ -1,5 +1,6 @@
+import { CompatList } from '@/components/CompatList';
 import { useMemo, useState } from 'react';
-import { Button, Empty, Input, List, Space, Tag } from 'antd';
+import { Button, Empty, Input, Space, Tag } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { sortProjectsByRecent } from './recentWorkModel.js';
@@ -25,14 +26,14 @@ export default function RoleWorkspace({ role, projects, requirements }: { role: 
     <Input size="large" allowClear prefix={<SearchOutlined />} value={query} onChange={e => setQuery(e.target.value)}
       aria-label={requirementRole ? '搜索需求' : '搜索原型'} placeholder={requirementRole ? '搜索需求编号、标题、项目、模块或负责人' : '搜索项目名称、编号、原型标题或版本号'} />
     <p className="fl-role-result-count" role="status">共 {matching.length} {requirementRole ? '条需求' : '个项目'}</p>
-    <List dataSource={matching} pagination={matching.length > 8 ? { pageSize: 8, showSizeChanger: false, hideOnSinglePage: true } : false}
+    <CompatList dataSource={matching} pagination={matching.length > 8 ? { pageSize: 8, showSizeChanger: false, hideOnSinglePage: true } : false}
       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={query ? '没有匹配结果，请尝试其他关键词' : requirementRole ? '暂无需求' : '暂无项目'}>{query ? <Button onClick={() => setQuery('')}>清除搜索</Button> : null}</Empty> }}
       renderItem={(item: any) => {
         const version = item.latestVersion;
         const no = version?.versionNo || version?.no;
         const projectRoute = `/projects/${encodeURIComponent(item.slug || '')}`;
         const versionRoute = `${projectRoute}/versions/${encodeURIComponent(no || '')}`;
-        return <List.Item className="fl-role-work-item" key={requirementRole ? item.code : item.slug}>
+        return <CompatList.Item className="fl-role-work-item" key={requirementRole ? item.code : item.slug}>
           <div className="fl-role-work-copy">
             <Space wrap><Tag>{item.code || item.slug}</Tag><Link to={requirementRole ? `/requirements/${encodeURIComponent(item.code)}` : projectRoute}><strong>{requirementRole ? item.title || item.code : item.name || item.slug}</strong></Link></Space>
             <p>{requirementRole ? [item.project, item.module, item.owner && `负责人 ${item.owner}`].filter(Boolean).join(' · ') || '未填写项目与负责人' : no ? `${no} · ${version.title || '未命名原型'}` : '暂无原型版本'}</p>
@@ -44,7 +45,7 @@ export default function RoleWorkspace({ role, projects, requirements }: { role: 
               <Link to={projectRoute}>全部版本</Link>
             </>}
           </Space>
-        </List.Item>;
+        </CompatList.Item>;
       }} />
   </section>;
 }

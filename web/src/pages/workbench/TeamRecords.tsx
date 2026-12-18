@@ -1,5 +1,6 @@
+import { CompatList } from '@/components/CompatList';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Input, List, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Select, Space, Tag, Typography } from 'antd';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '@/services/api';
 import { roleLabels, useTeamAccess } from '@/runtime/TeamAccess';
@@ -50,11 +51,11 @@ export function TeamRecords({ slug, versionNo, requirement: fixedRequirement, on
     } catch (e) { setError(e instanceof Error ? e.message : '提交失败'); }
     finally { setBusy(false); }
   };
-  return <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+  return <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
     <Typography.Text strong>协作记录 · {slug} / {versionNo}</Typography.Text>
     <Typography.Text type="secondary">原型在外部修改后重新归档。记录保留具体版本，不自动改变开发依据或上线状态。操作者为浏览器协作身份。</Typography.Text>
-    {error ? <Alert type="error" showIcon message={error} /> : null}
-    {saved ? <Alert type="success" showIcon message="记录已保存到主机" /> : null}
+    {error ? <Alert type="error" showIcon title={error} /> : null}
+    {saved ? <Alert type="success" showIcon title="记录已保存到主机" /> : null}
     {kinds.length && !locked ? <>
       <label>对应需求<Select aria-label="对应需求" style={{ width: '100%' }} value={requirement || undefined} disabled={!!fixedRequirement} allowClear={!fixedRequirement} placeholder="选择本版本关联需求" options={requirements.filter(r => !r.deletedAt).map(r => ({ value: r.code, label: `${r.code} · ${r.title}` }))} onChange={value => { setRequirement(value || ''); setReplyTo(''); setOutcome(''); }} /></label>
       <label>记录类型<Select aria-label="记录类型" style={{ width: '100%' }} value={kind} options={kinds.map(value => ({ value, label: labels[value] }))} onChange={value => { setKind(value); setOutcome(''); }} /></label>
@@ -65,7 +66,7 @@ export function TeamRecords({ slug, versionNo, requirement: fixedRequirement, on
       <Button type="primary" loading={busy} disabled={!content.trim() || (outcome === 'resolved' && !resolutionVersion)} onClick={() => void submit()}>提交{labels[kind]}</Button>
     </> : null}
     <Button onClick={() => void load()}>刷新记录</Button>
-    <List dataSource={items} locale={{ emptyText: '暂无协作记录' }} renderItem={item => <List.Item>
+    <CompatList dataSource={items} locale={{ emptyText: '暂无协作记录' }} renderItem={item => <CompatList.Item>
       <div style={{ width: '100%' }}><Space wrap><Tag>{labels[item.kind]}</Tag>{item.outcome ? <Tag>{outcomes[item.outcome]}</Tag> : null}
         <Typography.Text>{roleLabels[item.role]} · {item.visitorId === 'host' ? '主机' : item.visitorId?.slice(0, 8)}</Typography.Text>
         <Link to={`/projects/${encodeURIComponent(item.project)}/versions/${encodeURIComponent(item.versionNo)}?tab=team`}>{item.project} / {item.versionNo}</Link>
@@ -75,6 +76,6 @@ export function TeamRecords({ slug, versionNo, requirement: fixedRequirement, on
         <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.content}</p>
         {item.resolutionVersion ? <Link to={`/projects/${encodeURIComponent(item.project)}/versions/${encodeURIComponent(item.resolutionVersion)}?tab=reqs`}>查看处理版本 {item.resolutionVersion}</Link> : null}
       </div>
-    </List.Item>} />
+    </CompatList.Item>} />
   </Space>;
 }

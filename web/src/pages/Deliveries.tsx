@@ -1,5 +1,6 @@
+import { CompatList } from '@/components/CompatList';
 import { Link, useLocation, useSearchParams, useNavigate } from 'react-router-dom';
-import { Alert, App, Button, Form, Input, List, Modal, Select, Space, Tag } from 'antd';
+import { Alert, App, Button, Form, Input, Modal, Select, Space, Tag } from 'antd';
 import { BellOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
@@ -17,6 +18,7 @@ export default function Deliveries() {
   const location = useLocation();
   const [params] = useSearchParams();
   const initialMilestone = params.get("prepare") || "";
+  const draftOrigin = params.get("draft") || "";
   const { message } = App.useApp();
   const { health, reload: reloadRuntime } = useAppRuntime();
   const writable = health?.canWrite !== false;
@@ -25,11 +27,12 @@ export default function Deliveries() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(Boolean(initialMilestone));
-  useEffect(() => { if (initialMilestone) setOpen(true); }, [initialMilestone]);
+  const [open, setOpen] = useState(Boolean(initialMilestone || draftOrigin));
+  useEffect(() => { if (initialMilestone || draftOrigin) setOpen(true); }, [initialMilestone, draftOrigin]);
   const closeComposer = () => setOpen(false);
   const [query, setQuery] = useState('');
   const [purpose, setPurpose] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [flushing, setFlushing] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notificationError, setNotificationError] = useState('');
@@ -126,8 +129,8 @@ export default function Deliveries() {
     <main className="fl-page">
       <SourceContext />
       <PageHeader
-        eyebrow="产品交付中心"
-        title="交付"
+        eyebrow="研发交付中心"
+        title="研发交付包"
         actions={(
           <Space wrap>
             <Button
@@ -149,40 +152,43 @@ export default function Deliveries() {
         )}
       />
       <section className="delivery-overview" aria-label="交付概况">
-        <div><h2>同一范围，同一套材料</h2><span>准备 → 检查 → 冻结 → 交接</span></div>
-        <div><strong>{snapshots.filter(item => item.schemaVersion === 2).length}</strong><span>完整交付包</span></div>
+        <div><h2>让研发拿到包就能开工</h2><span>整理 → 检查 → 生成 → 交接</span></div>
+        <div><strong>{snapshots.filter(item => item.schemaVersion === 2 && item.deliveryPackageVersion).length}</strong><span>研发交付包</span></div>
         <div><strong>{new Set(snapshots.flatMap(item => (item.items || []).map((entry: any) => entry.requirement).filter(Boolean))).size}</strong><span>覆盖需求</span></div>
         <div><strong>{snapshots.filter(item => item.purpose === 'acceptance').length}</strong><span>验收归档材料</span></div>
       </section>
       <section className="delivery-guide" aria-label="产品交付流程">
-        <div><b>01 / 整理需求</b><p>在迭代里确定范围，补齐业务规则、目标与边界。</p><Link to="/milestones">整理迭代范围 →</Link></div>
-        <div><b>02 / 对齐材料</b><p>确认原型版本，在版本工作台补充技术规格说明书、接口说明和测试附件。</p><Link to="/projects">进入原型项目 →</Link></div>
-        <div><b>03 / 冻结与交接</b><p>创建固定材料包供研发、测试下载。变更新建交付并关联上一份材料。</p></div>
+        <div><b>01 / 整理范围</b><p>在迭代里确定需求、原型版本、非目标和实施约束。</p><Link to="/milestones">整理迭代范围 →</Link></div>
+        <div><b>02 / 补齐规格</b><p>在版本工作台补充技术规格、接口说明、状态和附件。</p><Link to="/projects">进入原型项目 →</Link></div>
+        <div><b>03 / 生成交付包</b><p>自动生成研发文档、验收清单和 AI Context Pack，变更新建交付。</p></div>
       </section>
       <div className="delivery-toolbar">
         <Input prefix={<SearchOutlined />} allowClear placeholder="搜索交付标题、标识或需求编号" value={query} onChange={event => setQuery(event.target.value)} />
-        <Select aria-label="交付用途筛选" value={purpose} onChange={setPurpose} options={[{ value: 'all', label: '全部用途' }, ...Object.entries(purposeLabels).map(([value, label]) => ({ value, label }))]} />
+        <Space.Compact>
+          <Select aria-label="交付用途筛选" value={purpose} onChange={setPurpose} options={[{ value: 'all', label: '全部用途' }, ...Object.entries(purposeLabels).map(([value, label]) => ({ value, label }))]} />
+          <Select aria-label="交付状态筛选" value={statusFilter} onChange={setStatusFilter} options={[{ value: 'active', label: '有效交付' }, { value: 'void', label: '已作废' }, { value: 'all', label: '全部状态' }]} />
+        </Space.Compact>
       </div>
       <State loading={loading} error={error} onRetry={load} empty={!snapshots.length} emptyText="还没有交付包：先在迭代中关联需求和版本，再准备交付">
         <section className="fl-surface fl-list-surface delivery-table" aria-label="交付快照列表">
-          <List
+          <CompatList
             rowKey="name"
             locale={{ emptyText: '没有匹配的交付包' }}
-            dataSource={snapshots.filter(item => (purpose === 'all' || item.purpose === purpose) && `${item.title} ${item.name} ${(item.items || []).map((entry: any) => entry.requirement).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()))}
+            dataSource={snapshots.filter(item => (purpose === 'all' || item.purpose === purpose) && (statusFilter === 'all' ? true : statusFilter === 'void' ? item.status === 'void' : item.status !== 'void') && `${item.title} ${item.name} ${(item.items || []).map((entry: any) => entry.requirement).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()))}
             renderItem={(item) => (
-              <List.Item>
-                <List.Item.Meta
+              <CompatList.Item>
+                <CompatList.Item.Meta
                   title={<Link className="fl-table-title" to={`/deliveries/${encodeURIComponent(item.name)}`}>{item.title || item.name}</Link>}
                   description={<><span className="fl-mono">{item.name}</span> · {new Set((item.items || []).map((entry: any) => `${entry.project}/${entry.version}`)).size} 个版本 · {fmtTime(item.createdAt)}</>}
                 />
-                <Space wrap><Tag>{purposeLabels[item.purpose] || '历史快照'}</Tag><Tag color={item.schemaVersion === 2 ? 'success' : 'warning'}>{item.schemaVersion === 2 ? '材料已冻结' : '仅版本引用'}</Tag></Space>
-              </List.Item>
+                <Space wrap><Tag>{purposeLabels[item.purpose] || '历史快照'}</Tag><Tag color={item.status === 'void' ? 'error' : item.schemaVersion === 2 ? 'success' : 'warning'}>{item.status === 'void' ? '已作废' : item.schemaVersion === 2 ? '材料已冻结' : '仅版本引用'}</Tag></Space>
+              </CompatList.Item>
             )}
           />
         </section>
       </State>
 
-      <DeliveryComposer open={open} initialMilestone={initialMilestone} draftOrigin={params.get("draft") ?? initialMilestone} returnContext={location.search} onClose={closeComposer} writable={writable} milestones={milestones} snapshots={snapshots}
+      <DeliveryComposer open={open} initialMilestone={initialMilestone} draftOrigin={draftOrigin || initialMilestone} revisionSourceName={draftOrigin} returnContext={location.search} onClose={closeComposer} writable={writable} milestones={milestones} snapshots={snapshots}
         onCreated={(item: any) => { setOpen(false); message.success('交付材料已冻结'); navigate(`/deliveries/${encodeURIComponent(item.name)}`); }} />
 
       <Modal
@@ -192,7 +198,7 @@ export default function Deliveries() {
         onCancel={() => setNotificationOpen(false)}
       >
         {notificationError ? (
-          <Alert className="fl-modal-alert" type="error" showIcon message="通知操作失败" description={notificationError} />
+          <Alert className="fl-modal-alert" type="error" showIcon title="通知操作失败" description={notificationError} />
         ) : null}
         <Form form={notificationForm} layout="vertical" initialValues={{ provider: 'wecom', webhookUrl: '' }}>
           <Form.Item name="provider" label="平台" rules={[{ required: true, message: '请选择通知平台' }]}>

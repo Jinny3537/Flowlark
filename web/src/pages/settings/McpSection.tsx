@@ -1,28 +1,39 @@
+import { CompatList } from '@/components/CompatList';
 import {
   Alert,
   App,
   Button,
   Checkbox,
-  Divider,
+  Drawer,
   Empty,
   Form,
   Input,
   InputNumber,
-  List,
   Select,
   Space,
   Spin,
   Tag,
 } from 'antd';
 import type { FormInstance } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import {
+  ApiOutlined,
+  CheckCircleOutlined,
+  ClusterOutlined,
+  CloseCircleOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  FileTextOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/services/api';
 import { errorText } from '@/services/requestModel.js';
 import { capabilityPayload, parseHeaders, serverForm, serverPayload } from './mcpModel.js';
 import { McpRuntimeFields } from './McpRuntimeFields';
 
-type McpServer = {
+export type McpServer = {
   id: string;
   name: string;
   type?: string;
@@ -34,7 +45,7 @@ type McpServer = {
   headers?: Record<string, string>;
 };
 
-type McpCapability = {
+export type McpCapability = {
   enabled?: boolean;
   server?: string;
   label?: string;
@@ -45,7 +56,7 @@ type McpCapability = {
   tools?: Record<string, string>;
 };
 
-type McpInfo = {
+export type McpInfo = {
   file?: string;
   exists?: boolean;
   problems?: string[];
@@ -116,7 +127,7 @@ const MILESTONE_DEFAULTS = {
   },
 };
 
-const EMPTY_EXTENSION = {
+const EMPTY_EXTENSION: ExtensionValues = {
   name: '',
   enabled: false,
   server: '',
@@ -128,7 +139,7 @@ const EMPTY_EXTENSION = {
   toolsText: '{\n  "test": ""\n}',
 };
 
-function capabilityForm(capability: McpCapability | undefined, defaults: typeof REQUIREMENT_DEFAULTS): CapabilityValues {
+export function capabilityForm(capability: McpCapability | undefined, defaults: typeof REQUIREMENT_DEFAULTS): CapabilityValues {
   const value = { ...defaults, ...(capability || {}) };
   return {
     protocol: String(capability?.options?.protocol || 'custom'),
@@ -209,9 +220,23 @@ function testResultText(result: any) {
   return '连接成功';
 }
 
+function ServerBadge({ type }: { type?: string }) {
+  if (type === 'stdio') return <Tag className="fl-mcp-badge">本机 stdio</Tag>;
+  if (type === 'sse') return <Tag className="fl-mcp-badge">SSE</Tag>;
+  return <Tag className="fl-mcp-badge">HTTP</Tag>;
+}
+
+function ServerEndpoint({ server }: { server: McpServer }) {
+  if (server.type === 'stdio') return <span className="fl-mcp-endpoint">本机运行 · {server.runtimeProfile || server.id}</span>;
+  return <span className="fl-mcp-endpoint">{server.url || '未填写地址'}</span>;
+}
+
+function statusTone(enabled?: boolean) {
+  return enabled === false ? 'off' : 'on';
+}
+
 type CapabilityEditorProps = {
   name: 'requirements' | 'milestones';
-  title: string;
   serverLabel: string;
   nameLabel: string;
   form: FormInstance<CapabilityValues>;
@@ -226,7 +251,6 @@ type CapabilityEditorProps = {
 
 function CapabilityEditor({
   name,
-  title,
   serverLabel,
   nameLabel,
   form,
@@ -243,7 +267,6 @@ function CapabilityEditor({
   const scope = Form.useWatch('scope', form);
   return (
     <div className="fl-mcp-capability">
-      <div className="fl-mcp-subtitle">{title}</div>
       <Form<CapabilityValues> name={`mcp-${name}`} form={form} layout="vertical" disabled={!canWrite}>
         <div className="fl-mcp-form-grid">
           <Form.Item name="enabled" label="启用" valuePropName="checked">
@@ -286,7 +309,7 @@ function CapabilityEditor({
           </Button>
         </Space>
       </Form>
-      {result ? <Alert className="fl-mcp-result" showIcon type={result.type} message={result.text} /> : null}
+      {result ? <Alert className="fl-mcp-result" showIcon type={result.type} title={result.text} /> : null}
     </div>
   );
 }
@@ -302,21 +325,28 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState('');
   const [testing, setTesting] = useState('');
-  const [editingServer, setEditingServer] = useState(false);
-  const [editingExtension, setEditingExtension] = useState(false);
+  const [serverEditor, setServerEditor] = useState<'new' | McpServer | null>(null);
+  const [capabilityPanel, setCapabilityPanel] = useState<'requirements' | 'milestones' | null>(null);
   const [secret, setSecret] = useState('');
   const [testResults, setTestResults] = useState<Record<string, TestResult>>({});
   const [discoveredTools, setDiscoveredTools] = useState<any[]>([]);
-  const serverId = Form.useWatch('id', serverAntForm) || '';
-  const serverType = Form.useWatch('type', serverAntForm) || 'http';
-  const runtimeProfile = Form.useWatch('runtimeProfile', serverAntForm) || '';
-  const extensionName = Form.useWatch('name', extensionAntForm) || '';
-  const extensionLabel = Form.useWatch('label', extensionAntForm) || extensionName || '扩展能力';
+  const editingServer = serverEditor !== null && serverEditor !== 'new';
+  const [extensionPanel, setExtensionPanel] = useState<'new' | string | null>(null);
+  const [serverDraft, setServerDraft] = useState<Partial<ServerValues>>({});
+  const [extensionDraft, setExtensionDraft] = useState<Partial<ExtensionValues>>({});
+  const serverId = String(serverDraft.id || '');
+  const serverType = serverDraft.type || 'http';
+  const runtimeProfile = serverDraft.runtimeProfile || '';
+  const extensionName = String(extensionDraft.name || '');
+  const extensionLabel = String(extensionDraft.label || extensionName || '扩展能力');
 
-  const updateBuiltinForms = useCallback((next: McpInfo) => {
-    requirementForm.setFieldsValue(capabilityForm(next.config?.capabilities?.requirements, REQUIREMENT_DEFAULTS));
-    milestoneForm.setFieldsValue(capabilityForm(next.config?.capabilities?.milestones, MILESTONE_DEFAULTS));
-  }, [milestoneForm, requirementForm]);
+  const openCapability = (name: 'requirements' | 'milestones') => {
+    if (!info) return;
+    const form = name === 'requirements' ? requirementForm : milestoneForm;
+    const defaults = name === 'requirements' ? REQUIREMENT_DEFAULTS : MILESTONE_DEFAULTS;
+    form.setFieldsValue(capabilityForm(info.config?.capabilities?.[name], defaults));
+    setCapabilityPanel(name);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -324,19 +354,14 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
     try {
       const next: McpInfo = await api.getMcpConfig();
       setInfo(next);
-      updateBuiltinForms(next);
-      setEditingServer(false);
-      setEditingExtension(false);
       setSecret('');
       setDiscoveredTools([]);
-      serverAntForm.resetFields();
-      extensionAntForm.resetFields();
     } catch (error) {
       setLoadError(errorText(error, '无法读取 MCP 配置'));
     } finally {
       setLoading(false);
     }
-  }, [extensionAntForm, serverAntForm, updateBuiltinForms]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -353,16 +378,27 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
     label: `${server.name || server.id} · ${server.id}${server.enabled === false ? '（停用）' : ''}`,
   }));
 
-  const newServer = () => {
-    setEditingServer(false);
+  const openNewServer = () => {
     setSecret('');
+    setDiscoveredTools([]);
     serverAntForm.resetFields();
+    setServerDraft({});
+    setServerEditor('new');
   };
 
   const editServer = (server: McpServer) => {
-    setEditingServer(true);
     setSecret('');
-    serverAntForm.setFieldsValue(serverForm(server));
+    setDiscoveredTools([]);
+    const values = serverForm(server);
+    serverAntForm.setFieldsValue(values);
+    setServerDraft(values);
+    setServerEditor(server);
+  };
+
+  const closeServerEditor = () => {
+    setServerEditor(null);
+    setSecret('');
+    setDiscoveredTools([]);
   };
 
   const saveServer = async () => {
@@ -386,8 +422,10 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
       setInfo(next);
       const saved = next.config?.servers?.find((server) => server.id === id);
       if (saved) {
-        setEditingServer(true);
-        serverAntForm.setFieldsValue(serverForm(saved));
+        const values = serverForm(saved);
+        serverAntForm.setFieldsValue(values);
+        setServerDraft(values);
+        setServerEditor(saved);
       }
       message.success('MCP 服务已保存');
     } catch (error) {
@@ -423,8 +461,7 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
         try {
           const next: McpInfo = await api.removeMcpServer(id);
           setInfo(next);
-          updateBuiltinForms(next);
-          if (serverAntForm.getFieldValue('id') === id) newServer();
+          if (serverId === id) closeServerEditor();
           message.success('MCP 服务已删除');
         } catch (error) {
           message.error(errorText(error, 'MCP 服务删除失败'));
@@ -488,7 +525,7 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
       setInfo(next);
       message.success(successText);
     } catch (error) {
-      message.error(errorText(error, `${successText.replace('已保存', '保存失败')}`));
+      message.error(errorText(error, successText.replace('已保存', '保存失败')));
     } finally {
       setSaving('');
     }
@@ -510,14 +547,11 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
     }
   };
 
-  const newExtension = () => {
-    setEditingExtension(false);
-    extensionAntForm.resetFields();
-  };
-
   const editExtension = (name: string, capability: McpCapability) => {
-    setEditingExtension(true);
-    extensionAntForm.setFieldsValue(extensionForm(name, capability));
+    const values = extensionForm(name, capability);
+    extensionAntForm.setFieldsValue(values);
+    setExtensionDraft(values);
+    setExtensionPanel(name);
   };
 
   const saveExtension = async () => {
@@ -532,9 +566,9 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
     try {
       const next: McpInfo = await api.saveMcpCapability(name, capabilityPayload(values));
       setInfo(next);
-      setEditingExtension(true);
+      setExtensionPanel(name);
       const saved = next.config?.capabilities?.[name];
-      if (saved) extensionAntForm.setFieldsValue(extensionForm(name, saved));
+      if (saved) { const values = extensionForm(name, saved); extensionAntForm.setFieldsValue(values); setExtensionDraft(values); }
       message.success('扩展 MCP 能力已保存');
     } catch (error) {
       message.error(errorText(error, '扩展 MCP 能力保存失败'));
@@ -554,7 +588,7 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
         try {
           const next: McpInfo = await api.removeMcpCapability(name);
           setInfo(next);
-          if (extensionAntForm.getFieldValue('name') === name) newExtension();
+          if (extensionPanel === name) setExtensionPanel(null);
           message.success('扩展 MCP 能力已删除');
         } catch (error) {
           message.error(errorText(error, '扩展 MCP 能力删除失败'));
@@ -567,236 +601,306 @@ export function McpSection({ canWrite }: { canWrite: boolean }) {
   };
 
   return (
-    <section className="fl-settings-section">
-      <div className="fl-section-head">
-        <div>
-          <h2>外部需求、迭代与扩展</h2>
-          <p>集中管理外部 MCP 服务、保存在本机的密钥和业务能力映射。</p>
-        </div>
-        <Space wrap>
-          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
-          <Button type="primary" disabled={!canWrite} onClick={newServer}>新增服务</Button>
-        </Space>
-      </div>
-
-      {loadError ? <Alert className="fl-settings-status" type="error" showIcon message={loadError} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
-      {(info?.problems || []).map((problem) => <Alert key={problem} className="fl-settings-status" type="warning" showIcon message={problem} />)}
+    <section className="fl-settings-section fl-mcp-section" aria-busy={loading}>
+      {loadError ? <Alert className="fl-settings-status" type="error" showIcon title={loadError} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : null}
+      {(info?.problems || []).map((problem) => <Alert key={problem} className="fl-settings-status" type="warning" showIcon title={problem} />)}
 
       <Spin spinning={loading && !info}>
         {info ? (
           <div className="fl-mcp-stack">
-            <div className="fl-settings-summary">
-              <div><strong>{servers.length}</strong><span>MCP 服务</span></div>
-              <div><strong>{enabledCapabilityCount}</strong><span>已启用能力</span></div>
-              <div><strong>{info.exists ? '已创建' : '未创建'}</strong><span>{info.file || 'mcp.json'}</span></div>
+            <div className="fl-mcp-toolbar">
+              <div className="fl-mcp-toolbar-copy">
+                <strong>MCP 服务</strong>
+                <span>能力通过服务连接外部系统；密钥只保存在本机。</span>
+              </div>
+              <Space wrap>
+                <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新</Button>
+                <Button type="primary" icon={<PlusOutlined />} disabled={!canWrite} onClick={openNewServer}>新增服务</Button>
+              </Space>
             </div>
 
-            <Divider orientation="left">MCP 服务</Divider>
-            <div className="fl-mcp-grid">
-              <List
-                bordered
-                dataSource={servers}
-                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无 MCP 服务" /> }}
-                renderItem={(server) => (
-                  <List.Item
-                    actions={[
-                      <Button key="edit" type="link" onClick={() => editServer(server)}>编辑</Button>,
-                      <Button key="delete" type="link" danger disabled={!canWrite || Boolean(saving)} loading={saving === `removeServer:${server.id}`} onClick={() => removeServer(server.id)}>删除</Button>,
-                    ]}
-                  >
-                    <List.Item.Meta
-                      title={<Space wrap size={6}><span>{server.name || server.id}</span><code>{server.id}</code><Tag color={server.enabled === false ? 'default' : 'green'}>{server.enabled === false ? '停用' : '启用'}</Tag></Space>}
-                      description={<span className="fl-mcp-url">{server.type === 'stdio' ? `本机 stdio · ${server.runtimeProfile || '未配置运行环境'}` : server.url}</span>}
-                    />
-                  </List.Item>
-                )}
-              />
-
-              <div className="fl-mcp-editor">
-                <div className="fl-mcp-subtitle">{editingServer ? '编辑 MCP 服务' : '新增 MCP 服务'}</div>
-                <Form<ServerValues> name="mcp-server" form={serverAntForm} layout="vertical" disabled={!canWrite} initialValues={serverForm()}>
-                  <div className="fl-mcp-form-grid">
-                    <Form.Item name="id" label="服务标识" rules={[
-                      { required: true, whitespace: true, message: '请填写 MCP 服务标识' },
-                      { pattern: /^[a-z0-9._-]{1,64}$/, message: '只能包含小写字母、数字、点、下划线和连字符' },
-                    ]}>
-                      <Input className="fl-mono" disabled={editingServer || !canWrite} placeholder="requirements-mcp" />
-                    </Form.Item>
-                    <Form.Item name="name" label="显示名称" rules={[{ required: true, whitespace: true, message: '请填写显示名称' }]}>
-                      <Input placeholder="需求系统 MCP" />
-                    </Form.Item>
-                  </div>
-                  <div className="fl-mcp-form-grid">
-                    <Form.Item name="type" label="传输类型"><Select options={[{ value: 'http', label: 'HTTP' }, { value: 'sse', label: 'SSE' }, { value: 'stdio', label: '本机 stdio' }]} /></Form.Item>
-                    <Form.Item name="timeoutMs" label="超时（毫秒）" rules={[{ required: true, message: '请填写超时时间' }]}>
-                      <InputNumber min={100} step={1000} className="fl-full-width" />
-                    </Form.Item>
-                  </div>
-                  {serverType === 'stdio' ? (
-                    <div className="fl-mcp-form-grid">
-                      <Form.Item name="adapter" label="平台适配器" rules={[{ required: true, whitespace: true, message: '请填写平台适配器' }]}>
-                        <Select options={[{ value: 'assess-task', label: 'Assess Task · 研发任务管理' }]} />
-                      </Form.Item>
-                      <Form.Item name="runtimeProfile" label="本机运行配置标识" rules={[
-                        { required: true, whitespace: true, message: '请填写本机运行配置标识' },
-                        { pattern: /^[a-z0-9._-]{1,64}$/, message: '只能包含小写字母、数字、点、下划线和连字符' },
-                      ]}>
-                        <Input className="fl-mono" placeholder="assess-task-local" />
-                      </Form.Item>
+            <div className="fl-mcp-server-grid">
+              {servers.length ? servers.map((server) => {
+                const bound = Object.entries(capabilities).filter(([, capability]) => capability.server === server.id);
+                return (
+                  <article key={server.id} className={`fl-mcp-server-card fl-mcp-server-card--${statusTone(server.enabled)}`}>
+                    <div className="fl-mcp-server-head">
+                      <span className="fl-mcp-server-icon" aria-hidden="true"><ApiOutlined /></span>
+                      <div className="fl-mcp-server-title">
+                        <strong>{server.name || server.id}</strong>
+                        <code>{server.id}</code>
+                      </div>
+                      <span className={`fl-mcp-state fl-mcp-state--${statusTone(server.enabled)}`}>
+                        {server.enabled === false ? <CloseCircleOutlined /> : <CheckCircleOutlined />}
+                        {server.enabled === false ? '已停用' : '已启用'}
+                      </span>
                     </div>
-                  ) : (
-                    <>
-                      <Form.Item name="url" label="MCP URL" rules={[
-                        { required: true, whitespace: true, message: '请填写 MCP URL' },
-                        { validator: validateMcpUrl },
-                      ]}>
-                        <Input placeholder="http://127.0.0.1:9000/mcp" />
-                      </Form.Item>
-                      <Form.Item label="本机密钥" extra="已保存的密钥不会回显；留空保存服务时不会覆盖原值。">
-                        <Input.Password value={secret} autoComplete="new-password" placeholder="只保存在本机，不写入仓库" onChange={(event) => setSecret(event.target.value)} />
-                      </Form.Item>
-                    </>
-                  )}
-                  <Form.Item name="enabled" label="服务状态" valuePropName="checked"><Checkbox>启用服务</Checkbox></Form.Item>
-                  {serverType !== 'stdio' ? (
-                    <details><summary>高级设置：请求头 JSON</summary>
-                    <Form.Item name="headersText" label="请求头 JSON" rules={[{ validator: validateHeaders }]}>
-                      <Input.TextArea rows={5} className="fl-mono" spellCheck={false} />
-                    </Form.Item></details>
-                  ) : null}
-                  <Space wrap>
-                    <Button type="primary" loading={saving === 'server'} disabled={!canWrite || Boolean(saving)} onClick={() => void saveServer()}>保存服务</Button>
-                    {serverType !== 'stdio' ? <Button loading={saving === 'secret'} disabled={!canWrite || Boolean(saving) || !secret || !String(serverId).trim()} onClick={() => void saveSecret()}>保存密钥</Button> : null}
-                    {serverType !== 'stdio' ? <Button danger loading={saving === 'deleteSecret'} disabled={!canWrite || Boolean(saving) || !String(serverId).trim()} onClick={deleteSecret}>删除本机密钥</Button> : null}
-                    <Button onClick={newServer}>清空</Button>
-                  </Space>
-                </Form>
-                {serverType === 'stdio' ? <McpRuntimeFields runtimeProfile={runtimeProfile} canWrite={canWrite} /> : null}
-                {serverType === 'stdio' ? (
-                  <div className="fl-mcp-runtime">
-                    <Space wrap>
-                      <Button loading={testing === 'discover'} disabled={!String(serverId).trim() || Boolean(testing)} onClick={() => void discoverTools()}>发现并审阅工具</Button>
-                      <span className="fl-muted">只读取工具名、说明和输入 Schema，不执行业务写操作。</span>
-                    </Space>
-                    {discoveredTools.length ? (
-                      <List
-                        className="fl-mcp-result"
-                        size="small"
-                        bordered
-                        dataSource={discoveredTools}
-                        renderItem={(tool: any) => (
-                          <List.Item>
-                            <List.Item.Meta title={<code>{tool.name}</code>} description={tool.description || '未提供工具说明'} />
-                          </List.Item>
-                        )}
-                      />
-                    ) : null}
+                    <div className="fl-mcp-server-meta">
+                      <ServerBadge type={server.type} />
+                      <ServerEndpoint server={server} />
+                    </div>
+                    <div className="fl-mcp-server-foot">
+                      <span className="fl-mcp-binding">{bound.length ? `绑定 ${bound.map(([key, capability]) => capability.label || key).join('、')}` : '尚未绑定能力'}</span>
+                      <Space size={4}>
+                        <Button size="small" type="text" icon={<EditOutlined />} onClick={() => editServer(server)}>编辑</Button>
+                        <Button size="small" type="text" danger icon={<DeleteOutlined />} disabled={!canWrite || Boolean(saving)} loading={saving === `removeServer:${server.id}`} onClick={() => removeServer(server.id)}>删除</Button>
+                      </Space>
+                    </div>
+                  </article>
+                );
+              }) : (
+                <div className="fl-mcp-empty">
+                  <ApiOutlined />
+                  <strong>还没有 MCP 服务</strong>
+                  <span>添加一个服务后，需求、迭代等能力才能连接到外部系统。</span>
+                  <Button type="primary" icon={<PlusOutlined />} disabled={!canWrite} onClick={openNewServer}>新增服务</Button>
+                </div>
+              )}
+            </div>
+
+            <div className="fl-mcp-capability-section">
+              <div className="fl-mcp-capability-head">
+                <div>
+                  <strong>业务能力</strong>
+                  <span>决定 Flowlark 从哪里读取需求、回写迭代，以及调用哪些工具。</span>
+                </div>
+              </div>
+              <div className="fl-mcp-capability-grid">
+                <article className={`fl-mcp-capability-card fl-mcp-capability-card--${capabilities.requirements?.enabled ? 'on' : 'off'}`}>
+                  <div className="fl-mcp-capability-card-head">
+                    <span className="fl-mcp-capability-icon" aria-hidden="true"><FileTextOutlined /></span>
+                    <strong>需求</strong>
+                    <span className={`fl-mcp-state fl-mcp-state--${capabilities.requirements?.enabled ? 'on' : 'off'}`}>{capabilities.requirements?.enabled ? '已启用' : '未启用'}</span>
                   </div>
-                ) : null}
+                  <p className="fl-mcp-capability-desc">{capabilities.requirements?.description || '搜索、导入和回写外部需求'}</p>
+                  <div className="fl-mcp-capability-foot">
+                    <span>{capabilities.requirements?.server ? serverOptions.find((option) => option.value === capabilities.requirements?.server)?.label || capabilities.requirements?.server : '未绑定服务'}</span>
+                    <Button size="small" onClick={() => openCapability('requirements')}>配置</Button>
+                  </div>
+                </article>
+                <article className={`fl-mcp-capability-card fl-mcp-capability-card--${capabilities.milestones?.enabled ? 'on' : 'off'}`}>
+                  <div className="fl-mcp-capability-card-head">
+                    <span className="fl-mcp-capability-icon" aria-hidden="true"><ClusterOutlined /></span>
+                    <strong>迭代</strong>
+                    <span className={`fl-mcp-state fl-mcp-state--${capabilities.milestones?.enabled ? 'on' : 'off'}`}>{capabilities.milestones?.enabled ? '已启用' : '未启用'}</span>
+                  </div>
+                  <p className="fl-mcp-capability-desc">{capabilities.milestones?.description || '拉取和回写任务平台迭代计划'}</p>
+                  <div className="fl-mcp-capability-foot">
+                    <span>{capabilities.milestones?.server ? serverOptions.find((option) => option.value === capabilities.milestones?.server)?.label || capabilities.milestones?.server : '未绑定服务'}</span>
+                    <Button size="small" onClick={() => openCapability('milestones')}>配置</Button>
+                  </div>
+                </article>
               </div>
             </div>
 
-            <Divider orientation="left">内置能力映射</Divider>
-            <div className="fl-mcp-capabilities">
-              <CapabilityEditor
-                name="requirements"
-                title="需求能力映射"
-                serverLabel="需求绑定服务"
-                nameLabel="需求能力名称"
-                form={requirementForm}
-                serverOptions={serverOptions}
-                canWrite={canWrite}
-                saving={saving}
-                testing={testing}
-                result={testResults.requirements}
-                onSave={saveCapability}
-                onTest={testCapability}
-              />
-              <CapabilityEditor
-                name="milestones"
-                title="迭代能力映射"
-                serverLabel="迭代绑定服务"
-                nameLabel="迭代能力名称"
-                form={milestoneForm}
-                serverOptions={serverOptions}
-                canWrite={canWrite}
-                saving={saving}
-                testing={testing}
-                result={testResults.milestones}
-                onSave={saveCapability}
-                onTest={testCapability}
-              />
-            </div>
-
-            <Divider orientation="left">扩展模块（{customCapabilities.length}）</Divider>
-            <Alert type="info" showIcon message="只有业务页面已经接入某个 MCP 能力时，才需要增加扩展映射。" />
-            <div className="fl-mcp-grid">
-              <List
-                bordered
-                dataSource={customCapabilities}
-                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无扩展能力" /> }}
-                renderItem={({ name, capability }) => {
-                  const label = capability.label || name;
-                  return (
-                    <List.Item
-                    actions={[
-                      <Button key="edit" type="link" onClick={() => editExtension(name, capability)}>编辑</Button>,
-                      <Button key="delete" type="link" danger disabled={!canWrite || Boolean(saving)} loading={saving === `removeExtension:${name}`} onClick={() => removeExtension(name, label)}>删除 {label}</Button>,
-                    ]}
-                    >
-                      <List.Item.Meta
-                        title={<Space wrap size={6}><span>{label}</span><code>{name}</code><Tag color={capability.enabled ? 'green' : 'default'}>{capability.enabled ? '启用' : '停用'}</Tag></Space>}
-                        description={`${capability.description || '未填写说明'} · ${capability.server || '未绑定服务'}`}
-                      />
-                    </List.Item>
-                  );
-                }}
-              />
-
-              <div className="fl-mcp-editor">
-                <div className="fl-mcp-subtitle">{editingExtension ? '编辑扩展能力' : '新增扩展能力'}</div>
-                <Form<ExtensionValues> name="mcp-extension" form={extensionAntForm} layout="vertical" disabled={!canWrite} initialValues={EMPTY_EXTENSION}>
-                  <div className="fl-mcp-form-grid">
-                    <Form.Item name="name" label="能力标识" rules={[
-                      { required: true, whitespace: true, message: '请填写 MCP 能力标识' },
-                      { pattern: /^[a-z0-9._-]{1,64}$/, message: '只能包含小写字母、数字、点、下划线和连字符' },
-                      { validator: (_, value) => ['requirements', 'milestones'].includes(String(value || '').trim()) ? Promise.reject(new Error('内置能力请在上方编辑')) : Promise.resolve() },
-                    ]}>
-                      <Input className="fl-mono" disabled={editingExtension || !canWrite} placeholder="tickets" />
-                    </Form.Item>
-                    <Form.Item name="label" label="扩展名称" rules={[{ required: true, whitespace: true, message: '请填写扩展名称' }]}>
-                      <Input placeholder="工单" />
-                    </Form.Item>
-                  </div>
-                  <div className="fl-mcp-form-grid">
-                    <Form.Item name="enabled" label="启用" valuePropName="checked"><Checkbox>启用扩展能力</Checkbox></Form.Item>
-                    <Form.Item name="server" label="扩展绑定服务"><Select options={serverOptions} placeholder="选择 MCP 服务" allowClear /></Form.Item>
-                  </div>
-                  <div className="fl-mcp-form-grid">
-                    <Form.Item name="category" label="扩展能力分类" rules={[{ required: true, whitespace: true, message: '请填写扩展能力分类' }]}>
-                      <Input className="fl-mono" />
-                    </Form.Item>
-                    <Form.Item name="project" label="扩展外部项目标识"><Input placeholder="可选" /></Form.Item>
-                  </div>
-                  <Form.Item name="description" label="扩展能力说明"><Input /></Form.Item>
-                  <Form.Item name="toolsText" label="扩展工具映射 JSON" rules={[{ validator: validateTools }]}>
-                    <Input.TextArea rows={5} className="fl-mono" spellCheck={false} />
-                  </Form.Item>
-                  <Form.Item name="optionsText" label="扩展能力选项 JSON">
-                    <Input.TextArea rows={3} className="fl-mono" spellCheck={false} />
-                  </Form.Item>
-                  <Space wrap>
-                    <Button type="primary" loading={saving === 'extension'} disabled={!canWrite || Boolean(saving)} onClick={() => void saveExtension()}>保存扩展能力</Button>
-                    <Button loading={Boolean(extensionName) && testing === extensionName} disabled={!canWrite || Boolean(testing) || !extensionName} onClick={() => void testCapability(extensionName)}>测试 {extensionLabel}</Button>
-                    <Button onClick={newExtension}>清空</Button>
-                  </Space>
-                </Form>
-                {extensionName && testResults[extensionName] ? <Alert className="fl-mcp-result" showIcon type={testResults[extensionName].type} message={testResults[extensionName].text} /> : null}
+            <div className="fl-mcp-capability-section">
+              <div className="fl-mcp-capability-head">
+                <div>
+                  <strong>扩展能力</strong>
+                  <span>只有业务页面已经接入某个 MCP 能力时，才需要增加扩展映射。</span>
+                </div>
+                <Button icon={<PlusOutlined />} disabled={!canWrite} onClick={() => { extensionAntForm.resetFields(); setExtensionDraft({}); setExtensionPanel('new'); }}>新增扩展</Button>
               </div>
+              {customCapabilities.length ? (
+                <div className="fl-mcp-extension-list">
+                  {customCapabilities.map(({ name, capability }) => {
+                    const label = capability.label || name;
+                    return (
+                      <div key={name} className="fl-mcp-extension-row">
+                        <span className="fl-mcp-extension-icon" aria-hidden="true"><ThunderboltOutlined /></span>
+                        <div className="fl-mcp-extension-copy">
+                          <strong>{label} <code>{name}</code></strong>
+                          <span>{capability.description || '未填写说明'} · {capability.server ? serverOptions.find((option) => option.value === capability.server)?.label || capability.server : '未绑定服务'}</span>
+                        </div>
+                        <span className={`fl-mcp-state fl-mcp-state--${capability.enabled ? 'on' : 'off'}`}>{capability.enabled ? '已启用' : '已停用'}</span>
+                        <Space size={4}>
+                          <Button size="small" type="text" icon={<EditOutlined />} onClick={() => editExtension(name, capability)}>编辑</Button>
+                          <Button size="small" type="text" danger icon={<DeleteOutlined />} disabled={!canWrite || Boolean(saving)} loading={saving === `removeExtension:${name}`} onClick={() => removeExtension(name, label)}>删除</Button>
+                        </Space>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="fl-mcp-empty fl-mcp-empty--compact">
+                  <ThunderboltOutlined />
+                  <span>暂无扩展能力，需要接入新的业务工具时再添加。</span>
+                </div>
+              )}
             </div>
           </div>
         ) : null}
       </Spin>
+
+      <Drawer
+        className="fl-mcp-drawer"
+        title={editingServer ? '编辑 MCP 服务' : '新增 MCP 服务'}
+        size="large"
+        open={serverEditor !== null}
+        onClose={closeServerEditor}
+        extra={<Button onClick={saveServer} type="primary" loading={saving === 'server'} disabled={!canWrite || Boolean(saving)}>保存服务</Button>}
+      >
+        <Form<ServerValues> name="mcp-server" form={serverAntForm} layout="vertical" disabled={!canWrite} initialValues={serverForm()} onValuesChange={(_, values) => setServerDraft(values)}>
+          <div className="fl-mcp-form-grid">
+            <Form.Item name="id" label="服务标识" rules={[
+              { required: true, whitespace: true, message: '请填写 MCP 服务标识' },
+              { pattern: /^[a-z0-9._-]{1,64}$/, message: '只能包含小写字母、数字、点、下划线和连字符' },
+            ]}>
+              <Input className="fl-mono" disabled={editingServer || !canWrite} placeholder="requirements-mcp" />
+            </Form.Item>
+            <Form.Item name="name" label="显示名称" rules={[{ required: true, whitespace: true, message: '请填写显示名称' }]}>
+              <Input placeholder="需求系统 MCP" />
+            </Form.Item>
+          </div>
+          <div className="fl-mcp-form-grid">
+            <Form.Item name="type" label="传输类型"><Select options={[{ value: 'http', label: 'HTTP' }, { value: 'sse', label: 'SSE' }, { value: 'stdio', label: '本机 stdio' }]} /></Form.Item>
+            <Form.Item name="timeoutMs" label="超时（毫秒）" rules={[{ required: true, message: '请填写超时时间' }]}>
+              <InputNumber min={100} step={1000} className="fl-full-width" />
+            </Form.Item>
+          </div>
+          {serverType === 'stdio' ? (
+            <div className="fl-mcp-form-grid">
+              <Form.Item name="adapter" label="平台适配器" rules={[{ required: true, whitespace: true, message: '请填写平台适配器' }]}>
+                <Select options={[{ value: 'assess-task', label: 'Assess Task · 研发任务管理' }]} />
+              </Form.Item>
+              <Form.Item name="runtimeProfile" label="本机运行配置标识" rules={[
+                { required: true, whitespace: true, message: '请填写本机运行配置标识' },
+                { pattern: /^[a-z0-9._-]{1,64}$/, message: '只能包含小写字母、数字、点、下划线和连字符' },
+              ]}>
+                <Input className="fl-mono" placeholder="assess-task-local" />
+              </Form.Item>
+            </div>
+          ) : (
+            <>
+              <Form.Item name="url" label="MCP URL" rules={[
+                { required: true, whitespace: true, message: '请填写 MCP URL' },
+                { validator: validateMcpUrl },
+              ]}>
+                <Input placeholder="http://127.0.0.1:9000/mcp" />
+              </Form.Item>
+              <Form.Item label="本机密钥" extra="已保存的密钥不会回显；留空保存服务时不会覆盖原值。">
+                <Input.Password value={secret} autoComplete="new-password" placeholder="只保存在本机，不写入仓库" onChange={(event) => setSecret(event.target.value)} />
+              </Form.Item>
+            </>
+          )}
+          <Form.Item name="enabled" label="服务状态" valuePropName="checked"><Checkbox>启用服务</Checkbox></Form.Item>
+          {serverType !== 'stdio' ? (
+            <details><summary>高级设置：请求头 JSON</summary>
+            <Form.Item name="headersText" label="请求头 JSON" rules={[{ validator: validateHeaders }]}>
+              <Input.TextArea rows={5} className="fl-mono" spellCheck={false} />
+            </Form.Item></details>
+          ) : null}
+          <Space wrap>
+            {serverType !== 'stdio' ? <Button loading={saving === 'secret'} disabled={!canWrite || Boolean(saving) || !secret || !String(serverId).trim()} onClick={() => void saveSecret()}>保存密钥</Button> : null}
+            {serverType !== 'stdio' ? <Button danger loading={saving === 'deleteSecret'} disabled={!canWrite || Boolean(saving) || !String(serverId).trim()} onClick={deleteSecret}>删除本机密钥</Button> : null}
+          </Space>
+          {serverType === 'stdio' ? <McpRuntimeFields runtimeProfile={runtimeProfile} canWrite={canWrite} /> : null}
+          {serverType === 'stdio' ? (
+            <div className="fl-mcp-runtime">
+              <Space wrap>
+                <Button loading={testing === 'discover'} disabled={!String(serverId).trim() || Boolean(testing)} onClick={() => void discoverTools()}>发现并审阅工具</Button>
+                <span className="fl-muted">只读取工具名、说明和输入 Schema，不执行业务写操作。</span>
+              </Space>
+              {discoveredTools.length ? (
+                <CompatList
+                  className="fl-mcp-result"
+                  size="small"
+                  dataSource={discoveredTools}
+                  renderItem={(tool: any) => (
+                    <CompatList.Item>
+                      <CompatList.Item.Meta title={<code>{tool.name}</code>} description={tool.description || '未提供工具说明'} />
+                    </CompatList.Item>
+                  )}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </Form>
+      </Drawer>
+
+      <Drawer
+        className="fl-mcp-drawer"
+        title={capabilityPanel === 'requirements' ? '需求能力' : '迭代能力'}
+        size="large"
+        open={capabilityPanel !== null}
+        forceRender
+        onClose={() => setCapabilityPanel(null)}
+      >
+        {capabilityPanel === 'requirements' ? (
+          <CapabilityEditor
+            name="requirements"
+            serverLabel="需求绑定服务"
+            nameLabel="需求能力名称"
+            form={requirementForm}
+            serverOptions={serverOptions}
+            canWrite={canWrite}
+            saving={saving}
+            testing={testing}
+            result={testResults.requirements}
+            onSave={saveCapability}
+            onTest={testCapability}
+          />
+        ) : capabilityPanel === 'milestones' ? (
+          <CapabilityEditor
+            name="milestones"
+            serverLabel="迭代绑定服务"
+            nameLabel="迭代能力名称"
+            form={milestoneForm}
+            serverOptions={serverOptions}
+            canWrite={canWrite}
+            saving={saving}
+            testing={testing}
+            result={testResults.milestones}
+            onSave={saveCapability}
+            onTest={testCapability}
+          />
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        className="fl-mcp-drawer"
+        title={extensionPanel === 'new' ? '新增扩展能力' : `编辑 ${extensionLabel}`}
+        size="large"
+        open={extensionPanel !== null}
+        onClose={() => setExtensionPanel(null)}
+      >
+        <Form<ExtensionValues> name="mcp-extension" form={extensionAntForm} layout="vertical" disabled={!canWrite} initialValues={EMPTY_EXTENSION} onValuesChange={(_, values) => setExtensionDraft(values)}>
+          <div className="fl-mcp-form-grid">
+            <Form.Item name="name" label="能力标识" rules={[
+              { required: true, whitespace: true, message: '请填写 MCP 能力标识' },
+              { pattern: /^[a-z0-9._-]{1,64}$/, message: '只能包含小写字母、数字、点、下划线和连字符' },
+              { validator: (_, value) => ['requirements', 'milestones'].includes(String(value || '').trim()) ? Promise.reject(new Error('内置能力请在业务能力中配置')) : Promise.resolve() },
+            ]}>
+              <Input className="fl-mono" disabled={extensionPanel !== 'new'} placeholder="tickets" />
+            </Form.Item>
+            <Form.Item name="label" label="扩展名称" rules={[{ required: true, whitespace: true, message: '请填写扩展名称' }]}>
+              <Input placeholder="工单" />
+            </Form.Item>
+          </div>
+          <div className="fl-mcp-form-grid">
+            <Form.Item name="enabled" label="启用" valuePropName="checked"><Checkbox>启用扩展能力</Checkbox></Form.Item>
+            <Form.Item name="server" label="扩展绑定服务"><Select options={serverOptions} placeholder="选择 MCP 服务" allowClear /></Form.Item>
+          </div>
+          <div className="fl-mcp-form-grid">
+            <Form.Item name="category" label="扩展能力分类" rules={[{ required: true, whitespace: true, message: '请填写扩展能力分类' }]}>
+              <Input className="fl-mono" />
+            </Form.Item>
+            <Form.Item name="project" label="扩展外部项目标识"><Input placeholder="可选" /></Form.Item>
+          </div>
+          <Form.Item name="description" label="扩展能力说明"><Input /></Form.Item>
+          <Form.Item name="toolsText" label="扩展工具映射 JSON" rules={[{ validator: validateTools }]}>
+            <Input.TextArea rows={5} className="fl-mono" spellCheck={false} />
+          </Form.Item>
+          <Form.Item name="optionsText" label="扩展能力选项 JSON">
+            <Input.TextArea rows={3} className="fl-mono" spellCheck={false} />
+          </Form.Item>
+          <Space wrap>
+            <Button type="primary" loading={saving === 'extension'} disabled={!canWrite || Boolean(saving)} onClick={() => void saveExtension()}>保存扩展能力</Button>
+            <Button loading={Boolean(extensionName) && testing === extensionName} disabled={!canWrite || Boolean(testing) || !extensionName || extensionPanel === 'new'} onClick={() => void testCapability(extensionName)}>测试 {extensionLabel}</Button>
+          </Space>
+          {extensionName && testResults[extensionName] ? <Alert className="fl-mcp-result" showIcon type={testResults[extensionName].type} title={testResults[extensionName].text} /> : null}
+        </Form>
+      </Drawer>
     </section>
   );
 }

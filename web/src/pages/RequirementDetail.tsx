@@ -1,3 +1,4 @@
+import { CompatList } from '@/components/CompatList';
 import { contextualRoute } from './workflowModel.js';
 import WorkflowLinks, { SourceContext } from './WorkflowLinks';
 import RequirementWorkflow, { RequirementActions } from './RequirementWorkflow';
@@ -7,7 +8,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { safeRequirementUrl } from './requirementsModel.js';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, App, Button, Descriptions, Form, List, Modal, Space, Tabs, Tag } from 'antd';
+import { Alert, App, Button, Descriptions, Form, Modal, Space, Tabs, Tag } from 'antd';
 import { EditOutlined, ExportOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useState } from 'react';
@@ -139,8 +140,6 @@ export default function RequirementDetail() {
 </Descriptions>
           </section>
           <Tabs key={code} activeKey={params.get("tab") || "workflow"} onChange={tab => { const next = new URLSearchParams(params); next.set("tab", tab); setParams(next, { replace: true }); }} items={[
-            { key: 'workflow', label: '协作与开发依据', children: item ? <RequirementWorkflow item={item} writable={writable} onChanged={load} /> : null },
-            { key: 'local', label: '本地分析与历史', children: <div className="fl-detail-stack"><section className="fl-detail-section"><h2>本地分析（同步保留）</h2><p style={{ whiteSpace: 'pre-wrap' }}>{item?.localNotes || '尚未补充分析、待确认问题与决策理由'}</p></section><List dataSource={[...(item?.history || [])].reverse()} locale={{ emptyText: '暂无变更记录，旧数据不会补造历史' }} renderItem={(event: any) => <List.Item><div><strong>{fmtTime(event.at)} · {event.action === 'update' ? '字段更新' : event.action}</strong>{event.by ? <p>{event.by}</p> : null}{event.changes?.map((change: any) => <p key={change.field} style={{ overflowWrap: 'anywhere' }}>{change.field}：{typeof change.before === 'object' ? JSON.stringify(change.before) : String(change.before ?? '')} → {typeof change.after === 'object' ? JSON.stringify(change.after) : String(change.after ?? '')}</p>)}</div></List.Item>} /></div> },
             { key: 'content', label: '需求内容', children: <div className="fl-detail-stack">{renderSections(['businessValue', 'description'])}</div> },
             { key: 'rules', label: '规则与验收', children: <div className="fl-detail-stack"><section className="fl-detail-summary"><Descriptions column={{ xs: 1, sm: 2, lg: 3 }}>
               <Descriptions.Item label="类型">{textOf(item?.type)}</Descriptions.Item>
@@ -172,14 +171,14 @@ export default function RequirementDetail() {
             { key: 'versions', label: `关联版本（${item?.versions?.length || 0}）`, children: (
           <section className="fl-detail-section">
             <h2>跨项目版本演进</h2>
-            <List
+            <CompatList
               locale={{ emptyText: '还没有关联版本' }}
               dataSource={item?.versions || []}
               renderItem={(version: any) => {
                 const versionNo = version.versionNo || version.no;
                 return (
-                  <List.Item extra={<Tag color={version.isBaseline ? 'success' : 'default'}>{version.isBaseline ? '当前基线' : '非基线'}</Tag>}>
-                    <List.Item.Meta
+                  <CompatList.Item extra={<Tag color={version.isBaseline ? 'success' : 'default'}>{version.isBaseline ? '当前基线' : '非基线'}</Tag>}>
+                    <CompatList.Item.Meta
                       title={(
                         <Button
                           type="link"
@@ -191,17 +190,19 @@ export default function RequirementDetail() {
                       )}
                       description={version.createdAt ? `创建于 ${fmtTime(version.createdAt)}` : '打开版本工作台'}
                     />
-                  </List.Item>
+                  </CompatList.Item>
                 );
               }}
             />
           </section> ) },
+            { key: 'workflow', label: '协助开发依据', children: item ? <RequirementWorkflow item={item} writable={writable} onChanged={load} /> : null },
+            { key: 'local', label: '本地分析与历史', children: <div className="fl-detail-stack"><section className="fl-detail-section"><h2>本地分析（同步保留）</h2><p style={{ whiteSpace: 'pre-wrap' }}>{item?.localNotes || '尚未补充分析、待确认问题与决策理由'}</p></section><CompatList dataSource={[...(item?.history || [])].reverse()} locale={{ emptyText: '暂无变更记录，旧数据不会补造历史' }} renderItem={(event: any) => <CompatList.Item><div><strong>{fmtTime(event.at)} · {event.action === 'update' ? '字段更新' : event.action}</strong>{event.by ? <p>{event.by}</p> : null}{event.changes?.map((change: any) => <p key={change.field} style={{ overflowWrap: 'anywhere' }}>{change.field}：{typeof change.before === 'object' ? JSON.stringify(change.before) : String(change.before ?? '')} → {typeof change.after === 'object' ? JSON.stringify(change.after) : String(change.after ?? '')}</p>)}</div></CompatList.Item>} /></div> },
           ]} />
         </div>
       </State>
 
       <Modal width={800} title="编辑需求" open={editOpen} confirmLoading={saving} onOk={save} onCancel={() => setEditOpen(false)}>
-        {item?.external ? <Alert type="info" showIcon message="源字段的本地副本会在同步时更新。请将分析与待确认问题写入“本地分析”，该字段同步时保留；修改源需求请前往需求池。" style={{ marginBottom: 16 }} /> : null}
+        {item?.external ? <Alert type="info" showIcon title="源字段的本地副本会在同步时更新。请将分析与待确认问题写入“本地分析”，该字段同步时保留；修改源需求请前往需求池。" style={{ marginBottom: 16 }} /> : null}
         <Form form={form} layout="vertical"><RequirementFields /></Form>
       </Modal>
     </main>

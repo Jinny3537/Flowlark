@@ -4,11 +4,12 @@ export const CHANGE_META = {
   REMOVE: { label: '删除', color: 'error' }
 }
 
-export function previewUrl({ protocol, hostname, previewPort, slug, versionNo, offline = false, edit = false }) {
+export function previewUrl({ protocol, hostname, previewPort, slug, versionNo, platform = 'web', offline = false, edit = false }) {
   const base = `${protocol}//${hostname}:${previewPort}/p/${encodeURIComponent(slug)}/${encodeURIComponent(versionNo)}`
   const params = new URLSearchParams()
   if (offline) params.set('offline', '1')
   if (edit) params.set('edit', '1')
+  if (platform !== 'web') params.set('platform', platform)
   return params.size ? `${base}?${params}` : base
 }
 

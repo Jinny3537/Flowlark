@@ -1,4 +1,5 @@
-import { App, Button, Empty, Input, List, Select, Space, Tag } from 'antd';
+import { CompatList } from '@/components/CompatList';
+import { App, Button, Empty, Input, Select, Space, Tag } from 'antd';
 import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -304,11 +305,11 @@ export default function Search() {
         ) : (
           <section className="fl-surface fl-list-surface" aria-label="搜索结果">
             <div className="fl-section-toolbar"><strong>{result.total || 0} 个结果</strong></div>
-            <List
+            <CompatList
               dataSource={result.results || []}
               renderItem={(item: any) => (
-                <List.Item extra={<Space wrap>{item.versionStatus ? <Tag>{item.versionStatus}</Tag> : null}{item.reviewStatus ? <Tag>{item.reviewStatus}</Tag> : null}</Space>}>
-                  <List.Item.Meta
+                <CompatList.Item extra={<Space wrap>{item.versionStatus ? <Tag>{item.versionStatus}</Tag> : null}{item.reviewStatus ? <Tag>{item.reviewStatus}</Tag> : null}</Space>}>
+                  <CompatList.Item.Meta
                     title={(
                       <Space size="small" wrap>
                         <Tag>{resultTypeLabel(item)}</Tag>
@@ -328,7 +329,7 @@ export default function Search() {
                       </span>
                     )}
                   />
-                </List.Item>
+                </CompatList.Item>
               )}
             />
           </section>

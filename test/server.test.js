@@ -167,6 +167,21 @@ describe('沙箱隔离', () => {
     t.assert.strictEqual((await r.json()).code, 'WRONG_PORT')
   })
 
+  test('Web、移动端及编辑预览提前注入兼容脚本，下载保留上传源文件', async (t) => {
+    const original = html('兼容预览', '<script>globalThis.id = crypto.randomUUID()</script>')
+    hub.createProject({ name: '兼容预览', code: 'compat' })
+    hub.addVersion('compat', { versionNo: 'v1', title: '兼容预览', html: original })
+    hub.addVersion('compat', { versionNo: 'v1', platform: 'mobile', html: original })
+    for (const suffix of ['', '?platform=mobile', '?edit=1', '?platform=mobile&edit=1']) {
+      const response = await fetch(`${previewBase}/p/compat/v1${suffix}`)
+      t.assert.equal(response.status, 200)
+      const body = await response.text()
+      t.assert.ok(body.indexOf('id="flowlark-preview-compat"') < body.indexOf('<script>globalThis.id'))
+    }
+    const download = await fetch(`${base}/api/versions/compat/v1/download`)
+    t.assert.equal(await download.text(), original)
+  })
+
   test('预览端口不暴露 API —— 防止绕过工作台直接打接口', async (t) => {
     const r = await fetch(`${previewBase}/api/projects`)
     t.assert.strictEqual(r.status, 404)

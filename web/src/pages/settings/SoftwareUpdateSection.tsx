@@ -71,7 +71,7 @@ export function SoftwareUpdateSection({ canWrite, version }: SoftwareUpdateSecti
         <Button aria-label="检测更新" icon={<ReloadOutlined />} loading={checking} disabled={applying || checking} onClick={() => void load(true)}>检测更新</Button>
       </div>
 
-      {status?.error ? <Alert type="warning" showIcon message={status.error} className="fl-settings-status" /> : null}
+      {status?.error ? <Alert type="warning" showIcon title={status.error} className="fl-settings-status" /> : null}
 
       <Descriptions className="fl-update-info" bordered size="small" column={1}>
         <Descriptions.Item label="当前客户端版本"><code>{status?.currentVersion || version || '未知'}</code></Descriptions.Item>
@@ -90,7 +90,7 @@ export function SoftwareUpdateSection({ canWrite, version }: SoftwareUpdateSecti
         className="fl-settings-status"
         type={state.type}
         showIcon
-        message={state.title}
+        title={state.title}
         description={statusText}
       />
 
