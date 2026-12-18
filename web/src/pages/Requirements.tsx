@@ -1,9 +1,10 @@
+import { CompatList } from '@/components/CompatList';
 import RequirementPrototypeButton from './RequirementPrototypeButton';
 import { RequirementActions } from './RequirementWorkflow';
 import styles from './Requirements.module.css';
 import RequirementFields from './RequirementFields';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { App, Button, Col, Form, Grid, Input, List, Modal, Row, Select, Space, Table, Tabs, Tag } from 'antd';
+import { App, Button, Col, Form, Grid, Input, Modal, Row, Select, Space, Table, Tabs, Tag } from 'antd';
 import { CloudDownloadOutlined, FilterOutlined, SearchOutlined, PlusOutlined, SettingOutlined, SyncOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { State } from '@/components/State';
@@ -70,7 +71,9 @@ export default function Requirements() {
   }), [items, projectFilter, query, sourceFilter, stage, priority, release, view, pending]);
 
   const filtered = useMemo(
-    () => matchingItems.filter(item => !status || (status === 'local' ? !item.external : status === 'unknown' ? !!item.external && !requirementStatuses.includes(item.external.status) : item.external?.status === status)),
+    () => matchingItems
+      .filter(item => !status || (status === 'local' ? !item.external : status === 'unknown' ? !!item.external && !requirementStatuses.includes(item.external.status) : item.external?.status === status))
+      .sort((a, b) => String(b.sourceUpdatedAt || b.updatedAt || b.createdAt || '').localeCompare(String(a.sourceUpdatedAt || a.updatedAt || a.createdAt || ''))),
     [matchingItems, status],
   );
 
@@ -158,7 +161,8 @@ export default function Requirements() {
       setSyncResult(result);
       await load();
       const failed = Array.isArray(result.failed) ? result.failed.length : Number(result.failed || 0);
-      const summary = `已同步 ${result.updated}/${result.total} 条（新增 ${result.imported || 0} 条，移入回收站 ${result.removed || 0} 条，排除源回收站 ${result.excluded || 0} 条）`;
+      const processed = result.processed ?? (result.updated + (result.removed || 0));
+      const summary = `已处理 ${processed}/${result.total} 条（同步 ${result.updated} 条，其中新增 ${result.imported || 0} 条，移入回收站 ${result.removed || 0} 条）`;
       const warnings = Array.isArray(result.warnings) ? result.warnings : [];
       if (failed || warnings.length) {
         const details = Array.isArray(result.failed) ? result.failed.map((item: any) => `${item.code}：${item.message}`).join('；') : '';
@@ -269,15 +273,8 @@ export default function Requirements() {
       </State>
       </div>
 
-      <Modal title="同步差异预览" open={!!syncPreview} onCancel={() => setSyncPreview(null)} confirmLoading={syncing} okText="确认同步" onOk={() => void syncPool(false)} width={800}>
-        <p>按设置的项目范围同步，保留项目及版本归属。本地分析保留。确认前校验数据是否变化；有变化的条目需重新预览，已删除需求跳过。</p>
-        {syncPreview?.projects?.length ? <p>覆盖 {syncPreview.projects.length} 个项目：{syncPreview.projects.map((p: any) => `${p.name}（${p.ok ? `${p.count} 条` : '查询失败'}）`).join('、')}</p> : null}
-        <List dataSource={syncPreview?.changes || []} renderItem={(entry: any) => <List.Item><div><strong>{entry.project ? `${entry.project} / ` : ''}{entry.code} · {entry.title}{entry.action === 'delete' ? '（源端已删除，移入本地回收站）' : entry.imported ? '（新增）' : ''}</strong>{entry.fields.length ? entry.fields.map((f: any) => <p key={f.field} style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{f.field}：{String(f.before)} → {String(f.after)}</p>) : <p>内容无变化</p>}</div></List.Item>} />
-        {(syncPreview?.failed || []).map((failure: any) => <p key={failure.code}>{failure.code}：{failure.message}</p>)}
-        {(syncPreview?.warnings || []).map((warning: string) => <p key={warning}>{warning}</p>)}
-      </Modal>
-      <Modal title="同步结果" open={!!syncResult} onCancel={() => setSyncResult(null)} footer={<Space><Button onClick={() => setSyncResult(null)}>关闭</Button>{syncResult?.failed?.length ? <Button loading={syncing} onClick={() => void syncPool(true, syncResult.failed.map((f: any) => f.code))}>重试失败项</Button> : null}</Space>}>
-        <p>覆盖 {syncResult?.projects?.length || 0} 个项目，已更新 {syncResult?.updated}/{syncResult?.total} 条，新增 {syncResult?.imported} 条，移入本地回收站 {syncResult?.removed || 0} 条，排除源回收站 {syncResult?.excluded || 0} 条。</p>
+      <Modal title="同步结果" open={!!syncResult} onCancel={() => setSyncResult(null)} footer={<Space><Button onClick={() => setSyncResult(null)}>关闭</Button>{syncResult?.failed?.length ? <Button loading={syncing} onClick={() => void syncPool(syncResult.failed.map((f: any) => f.code))}>重试失败项</Button> : null}</Space>}>
+        {syncResult && <p>覆盖 {syncResult.projects?.length || 0} 个项目，已处理 {syncResult.processed ?? (syncResult.updated + (syncResult.removed || 0))}/{syncResult.total} 条。同步 {syncResult.updated} 条，其中新增 {syncResult.imported || 0} 条。移入本地回收站 {syncResult.removed || 0} 条，排除源回收站 {syncResult.excluded || 0} 条。</p>}
         {(syncResult?.failed || []).map((failure: any) => <p key={failure.code}>{failure.code}：{failure.message}</p>)}
         {(syncResult?.warnings || []).map((warning: string) => <p key={warning}>{warning}</p>)}
       </Modal>
@@ -311,19 +308,19 @@ export default function Requirements() {
             <Button icon={<SettingOutlined />} onClick={() => navigate('/settings')}>打开集成配置</Button>
           </Space>
         </Form>
-        <List
+        <CompatList
           className="fl-external-list"
           bordered
           loading={externalLoading}
           locale={{ emptyText: external.query ? '没有需求池结果' : '输入关键词搜索需求池' }}
           dataSource={externalResults}
           renderItem={(item: any) => (
-            <List.Item actions={[<Button key="import" size="small" type="primary" loading={importingCode === item.code} disabled={Boolean(importingCode) && importingCode !== item.code} onClick={() => importExternal(item.code)}>导入</Button>]}>
-              <List.Item.Meta
+            <CompatList.Item actions={[<Button key="import" size="small" type="primary" loading={importingCode === item.code} disabled={Boolean(importingCode) && importingCode !== item.code} onClick={() => importExternal(item.code)}>导入</Button>]}>
+              <CompatList.Item.Meta
                 title={<><span className="fl-mono">{item.code}</span> · {item.title}</>}
                 description={`${textOf(item.project, '未分项目')} · ${textOf(item.module, '未分模块')} · ${textOf(item.status, '无状态')} · ${textOf(item.owner, '未分配')}`}
               />
-            </List.Item>
+            </CompatList.Item>
           )}
         />
       </Modal>

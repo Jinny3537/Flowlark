@@ -63,23 +63,23 @@ export function TeamAccess({ children }: { children: ReactNode }) {
   if (!session || (session.enabled && !session.host && !session.role)) return (
     <main style={{ maxWidth: 540, margin: '10vh auto', padding: 24 }}>
       <Card title="进入团队工作台">
-        {sessionError ? <Alert type="error" showIcon message={sessionError} action={<Button onClick={() => void refresh(true)}>重试</Button>} /> : null}
-        {error ? <Alert type="error" showIcon message={error} closable onClose={() => setError('')} /> : null}
-        {!session ? <Spin aria-label="读取协作模式" /> : <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        {sessionError ? <Alert type="error" showIcon title={sessionError} action={<Button onClick={() => void refresh(true)}>重试</Button>} /> : null}
+        {error ? <Alert type="error" showIcon title={error} closable onClose={() => setError('')} /> : null}
+        {!session ? <Spin aria-label="读取协作模式" /> : <Space orientation="vertical" size="large" style={{ width: '100%' }}>
           <Typography.Title level={3} style={{ margin: 0 }}>欢迎使用 Flowlark</Typography.Title>
-          {session.user ? <Alert type="success" showIcon message={`${session.user.name}，微信登录成功`} description="请选择协作角色，开始参与项目。" /> : <>
+          {session.user ? <Alert type="success" showIcon title={`${session.user.name}，微信登录成功`} description="请选择协作角色，开始参与项目。" /> : <>
             <Radio.Group value={entry} onChange={event => setEntry(event.target.value)} optionType="button" buttonStyle="solid" aria-label="访问方式" options={[{ label: '用户登录', value: 'login' }, { label: '游客访问', value: 'guest' }]} />
             <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
               {entry === 'login' ? '使用微信扫码登录，登录后仍可选择协作角色。' : '无需账号，选择本次协作角色即可进入。浏览器会记住你的选择。'}
             </Typography.Paragraph>
           </>}
           {!session.user && entry === 'login' ? <>
-            {!session.wechatAvailable ? <Alert type="info" showIcon message="微信登录暂未开通" description={session.wechatUnavailableReason || '请联系主机完成配置，或选择游客访问。'} /> : null}
+            {!session.wechatAvailable ? <Alert type="info" showIcon title="微信登录暂未开通" description={session.wechatUnavailableReason || '请联系主机完成配置，或选择游客访问。'} /> : null}
             <Button type="primary" block icon={<WechatOutlined />} loading={busy} disabled={!session.wechatAvailable} onClick={() => void login()}>微信扫码登录</Button>
             <Button block icon={<UserOutlined />} onClick={() => setEntry('guest')}>以游客身份继续</Button>
           </> : <>
           <Radio.Group value={role} onChange={(event) => setRole(event.target.value)} aria-label="协作角色">
-            <Space direction="vertical">
+            <Space orientation="vertical">
               <Radio value="guest">游客 · 浏览、评论、下载</Radio>
               <Radio value="developer">研发 · 反馈开发进度</Radio>
               <Radio value="tester">测试 · 提交问题与验收结果</Radio>
@@ -94,7 +94,7 @@ export function TeamAccess({ children }: { children: ReactNode }) {
     </main>
   );
   return <Context.Provider value={{ session, refresh }}>
-    {sessionError ? <Alert type="warning" message={sessionError} /> : null}
-    {error ? <Alert type="warning" message={error} closable onClose={() => setError('')} /> : null}{children}
+    {sessionError ? <Alert type="warning" title={sessionError} /> : null}
+    {error ? <Alert type="warning" title={error} closable onClose={() => setError('')} /> : null}{children}
   </Context.Provider>;
 }

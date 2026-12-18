@@ -29,7 +29,7 @@ export function MilestonePlatformFields({ value, onChange, locked = false, creat
     return result;
   };
   return <div>
-    {error ? <Alert type="warning" showIcon message={error} action={<Button size="small" onClick={() => setRetry((n) => n + 1)}>重试</Button>} /> : null}
+    {error ? <Alert type="warning" showIcon title={error} action={<Button size="small" onClick={() => setRetry((n) => n + 1)}>重试</Button>} /> : null}
     <Form.Item label="研发执行项目">
       <Select aria-label="研发执行项目" showSearch optionFilterProp="label" allowClear disabled={locked} loading={loading}
         value={value?.projectId} placeholder="选择对应的研发平台项目"
@@ -54,7 +54,7 @@ export function MilestonePlatformFields({ value, onChange, locked = false, creat
         value={value?.ownerId ?? undefined} placeholder="选择当前项目成员"
         options={choices(options.members, value?.ownerId)} onChange={(id) => update({ ownerId: id ?? null, ownerName: options.members.find((member: any) => member.id === id)?.name || '' })} />
     </Form.Item>
-    <Space direction="vertical" size={0}>
+    <Space orientation="vertical" size={0}>
       <Typography.Text type="secondary">{createMode ? '将按本轮名称、目标和周期新建对应冲刺，并关联所选需求。发布版本用于交付归属，可选。' : '发布版本用于交付归属，冲刺负责本轮执行。原型可在交付物中补充。'}</Typography.Text>
       {locked ? <Typography.Text type="secondary">已同步的项目和冲刺固定，新的交付周期请新建迭代。</Typography.Text> : null}
     </Space>

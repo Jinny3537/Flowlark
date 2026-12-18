@@ -1,7 +1,7 @@
-.fl-workflow-links { flex: 0 0 auto; padding: 10px 16px; border: 1px solid var(--fl-line, #e5e7eb); border-radius: 8px; background: var(--fl-surface, #fff); margin-bottom: 12px; min-width: 0; }
-.fl-workflow-links strong { font-size: 13px; color: var(--fl-text-2, #566); margin-right: 4px; }
+.fl-workflow-links { flex: 0 0 auto; padding: var(--fl-s-2) var(--fl-s-4); border: 1px solid var(--fl-line); border-radius: var(--fl-r-2); background: var(--fl-surface); margin-bottom: var(--fl-s-3); min-width: 0; }
+.fl-workflow-links strong { font-size: var(--fl-fs-3); color: var(--fl-text-2); margin-right: var(--fl-s-1); }
 .fl-workflow-popover { width: min(380px, 78vw); max-height: 360px; overflow: auto; overflow-wrap: anywhere; }
-.fl-workflow-popover p { margin: 4px 0; }
-.fl-workflow-source { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 10px; padding: 0 4px; font-size: 13px; overflow-wrap: anywhere; }
-.fl-scope-selected > td { background: #eaf6f3 !important; }
-.fl-assignment-preview { border: 1px solid var(--fl-line, #e5e7eb); border-radius: 6px; padding: 12px; margin: 12px 0; max-height: 240px; overflow: auto; overflow-wrap: anywhere; }
+.fl-workflow-popover p { margin: var(--fl-s-1) 0; }
+.fl-workflow-source { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: var(--fl-s-2) var(--fl-s-4); margin: 0 0 var(--fl-s-2); padding: 0 var(--fl-s-1); font-size: var(--fl-fs-3); overflow-wrap: anywhere; }
+.fl-scope-selected > td { background: var(--fl-primary-bg) !important; }
+.fl-assignment-preview { border: 1px solid var(--fl-line); border-radius: var(--fl-r-2); padding: var(--fl-s-3); margin: var(--fl-s-3) 0; max-height: 240px; overflow: auto; overflow-wrap: anywhere; }

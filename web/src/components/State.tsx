@@ -24,7 +24,7 @@ export function State({ loading, empty, error, onRetry, emptyText = '暂无数�
         className="fl-state"
         type="error"
         showIcon
-        message="内容加载失败"
+        title="内容加载失败"
         description={error}
         action={onRetry ? <Button onClick={onRetry}>重试</Button> : null}
       />

@@ -242,13 +242,13 @@ export function FormalReleaseDialog({
         icon: result?.status === 'complete' ? <CheckCircleOutlined /> : <MailOutlined />,
       }}
       closable={!executing}
-      maskClosable={!executing}
+      mask={{ closable: !executing }}
       onOk={handleOk}
       onCancel={onClose}
     >
       <Steps className="fl-formal-release-steps" responsive={false} size="small" items={steps} />
 
-      {error ? <Alert className="fl-formal-release-alert" type="error" showIcon message="操作失败" description={error} role="alert" /> : null}
+      {error ? <Alert className="fl-formal-release-alert" type="error" showIcon title="操作失败" description={error} role="alert" /> : null}
 
       {outcome ? (
         <Result
@@ -256,7 +256,7 @@ export function FormalReleaseDialog({
           status={outcome.kind === 'complete' ? 'success' : outcome.kind === 'mail-pending' ? 'warning' : 'error'}
           title={outcome.title}
           subTitle={outcome.description}
-          extra={result?.mail?.lastInstruction ? <Alert type="info" message={result.mail.lastInstruction} showIcon /> : null}
+          extra={result?.mail?.lastInstruction ? <Alert type="info" title={result.mail.lastInstruction} showIcon /> : null}
         />
       ) : (
         <div className="fl-formal-release-grid" aria-busy={checking}>
@@ -309,7 +309,7 @@ export function FormalReleaseDialog({
                   disabled={checking || executing}
                   onChange={(event) => chooseCandidate(blocker.query, event.target.value)}
                 >
-                  <Space direction="vertical" size={8}>
+                  <Space orientation="vertical" size={8}>
                     {(blocker.candidates || []).map((candidate: any) => (
                       <Radio value={candidate.key} key={candidate.key}>
                         <strong>{candidate.name}</strong>
@@ -328,7 +328,7 @@ export function FormalReleaseDialog({
               <Alert
                 type="error"
                 showIcon
-                message="正式发版预检未通过"
+                title="正式发版预检未通过"
                 description={(
                   <ul className="fl-formal-release-errors">
                     {ordinaryBlockers.map((blocker: any, index: number) => (
@@ -341,7 +341,7 @@ export function FormalReleaseDialog({
             ) : null}
 
             {preflight?.ready ? (
-              <Alert type="success" showIcon message="预检通过" description="确认后将依次设置基线、同步 Git、发送邮件。" />
+              <Alert type="success" showIcon title="预检通过" description="确认后将依次设置基线、同步 Git、发送邮件。" />
             ) : null}
           </section>
 
@@ -380,11 +380,11 @@ export function FormalReleaseDialog({
                   ) : null}
                   <Descriptions.Item label="主题">{preflight.subject || '模板尚未生成主题'}</Descriptions.Item>
                 </Descriptions>
-                <Divider orientation="left">Markdown 正文</Divider>
+                <Divider titlePlacement="left">Markdown 正文</Divider>
                 {preflight.markdown ? (
                   <div className="fl-release-preview-markdown" dangerouslySetInnerHTML={preview} />
                 ) : (
-                  <Alert type="info" message="修复预检问题后显示最终邮件正文" />
+                  <Alert type="info" title="修复预检问题后显示最终邮件正文" />
                 )}
               </>
             ) : (

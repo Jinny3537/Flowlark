@@ -31,7 +31,7 @@ export function IterationRequirementsDialog({ open, item, requirements, onClose,
     <Select mode="multiple" style={{ width: '100%' }} showSearch optionFilterProp="label" value={selected} onChange={v => { setSelected(v); setPlan(null); }}
       options={requirements.filter((r: any) => r.project === item.project).map((r: any) => ({ value: r.code, label: `${r.code} · ${r.title}` }))} placeholder="选择本轮交付需求" />
     {active ? <Input.TextArea style={{ marginTop: 16 }} value={reason} onChange={e => { setReason(e.target.value); setPlan(null); }} placeholder="填写范围变更原因" /> : null}
-    {plan ? <Alert style={{ marginTop: 16 }} type={plan.blockers?.length ? 'warning' : 'info'} message={plan.blockers?.length ? plan.blockers.map((b: any) => b.message).join('；') : `创建 ${plan.summary.createTask} 个任务，迁移 ${plan.summary.moveTask} 个任务。确认后同步冲刺并保存需求范围。`} /> : null}
-    {error ? <Alert style={{ marginTop: 16 }} type="error" message={error} /> : null}
+    {plan ? <Alert style={{ marginTop: 16 }} type={plan.blockers?.length ? 'warning' : 'info'} title={plan.blockers?.length ? plan.blockers.map((b: any) => b.message).join('；') : `创建 ${plan.summary.createTask} 个任务，迁移 ${plan.summary.moveTask} 个任务。确认后同步冲刺并保存需求范围。`} /> : null}
+    {error ? <Alert style={{ marginTop: 16 }} type="error" title={error} /> : null}
   </Modal>;
 }

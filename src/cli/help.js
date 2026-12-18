@@ -30,7 +30,8 @@ ${c.bold('检索与组织')}
   ${c.cyan('feedback')}             反馈草稿：list / export / submit / rm
   ${c.cyan('req')}                  需求：list / show / new / link / unlink / archive / delete / restore
   ${c.cyan('milestone')}            迭代：查看、预检、同步计划、状态流转
-  ${c.cyan('export')}               导出需求或迭代静态交付包
+  ${c.cyan('export')}               导出研发交付包、需求或迭代静态包
+  ${c.cyan('context')}              输出研发交付包的 Markdown / JSON 上下文
   ${c.cyan('workspace')}            工作区：list / add / clone / remove
   ${c.cyan('mirror')}               只读镜像：status / refresh / serve
 
@@ -184,6 +185,23 @@ export const COMMAND_HELP = {
 示例
   flowlark search 批量导出
   flowlark search 幂等 --field spec
+`,
+
+  export: `${c.bold('flowlark export')} delivery <交付标识> [选项]
+
+导出已经冻结的研发交付包 ZIP：
+  -d, --dir <目录>       输出目录，默认写入 .flowlark/cache/exports/
+
+也支持：
+  flowlark export req <需求编号> -d <目录>
+  flowlark export milestone <迭代标识> -d <目录>
+`,
+
+  context: `${c.bold('flowlark context')} <交付标识> [选项]
+
+输出研发交付包的实现上下文，方便粘贴给 AI 编程工具：
+  默认                  输出 delivery/implementation-context.md
+  --json                输出 delivery/flowlark-context.json
 `,
 
   read: `${c.bold('flowlark read')} <项目> [版本号]

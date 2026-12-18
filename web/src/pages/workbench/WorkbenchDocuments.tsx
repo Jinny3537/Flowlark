@@ -1,3 +1,4 @@
+import { CompatList } from '@/components/CompatList';
 import { Link, useLocation } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -8,7 +9,6 @@ import {
   Descriptions,
   Empty,
   Input,
-  List,
   Select,
   Space,
   Spin,
@@ -578,14 +578,14 @@ export function WorkbenchDocuments({
       </div>
 
       {specHistoryError ? (
-        <Alert type="error" showIcon message="规格历史读取失败" description={specHistoryError} style={{ marginBottom: 12 }} />
+        <Alert type="error" showIcon title="规格历史读取失败" description={specHistoryError} style={{ marginBottom: 12 }} />
       ) : null}
       {specRef && specAtContent !== null ? (
         <Alert
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message={(
+          title={(
             <Space wrap>
               <span>正在查看 <code>{specRef.slice(0, 7)}</code> 时的内容，非当前版本</span>
               <Button type="link" size="small" icon={<HistoryOutlined />} onClick={() => loadSpecAt(undefined)}>
@@ -598,7 +598,7 @@ export function WorkbenchDocuments({
       <Alert
         type="info"
         showIcon
-        message="设定基线仅变更状态，原型、变更日志与技术规格说明书仍可编辑。"
+        title="设定基线仅变更状态，原型、变更日志与技术规格说明书仍可编辑。"
         style={{ marginBottom: 16 }}
       />
 
@@ -648,7 +648,7 @@ export function WorkbenchDocuments({
       </div>
 
       {changesEditing ? (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <ChangeEditor value={changeDraft} onChange={setChangeDraft} />
           <Button type="primary" block icon={<SaveOutlined />} loading={saving} onClick={saveChanges}>
             保存变更日志
@@ -660,7 +660,7 @@ export function WorkbenchDocuments({
             <Alert
               type="info"
               showIcon
-              message={`${textOf(version.display?.label, '当前状态')} · 已锁定`}
+              title={`${textOf(version.display?.label, '当前状态')} · 已锁定`}
               description="请确认具有写入权限；已废弃版本需先恢复。"
               style={{ marginBottom: 16 }}
             />
@@ -687,7 +687,7 @@ export function WorkbenchDocuments({
       </div>
 
       {reqsEditing ? (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <RequirementEditor value={reqDraft} onChange={setReqDraft} disabled={saving} />
           <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={saveRequirements}>
             保存关联需求
@@ -696,20 +696,20 @@ export function WorkbenchDocuments({
       ) : !version?.requirements?.length ? (
         <Empty description="未关联需求" />
       ) : (
-        <List
+        <CompatList
           className="fl-list-surface"
           dataSource={version.requirements as RequirementLink[]}
           renderItem={(item) => {
             const url = requirementUrl(item.code || '', item.url, requirementUrlTemplate);
             return (
-              <List.Item>
+              <CompatList.Item>
                 <div style={{ ...itemSurfaceStyle, display: 'flex', alignItems: 'center', gap: 12 }}>
                   <Tag color="success" className="fl-mono">{textOf(item.code)}</Tag>
                   <div style={{ flex: 1, minWidth: 0 }}><Typography.Text>{textOf(item.title, '未填写需求标题')}</Typography.Text><p className="fl-muted">{item.location || '页面位置待补充'} · {item.scope || '承载范围待补充'}</p></div>
                   <Link to={contextualRoute(`/requirements/${encodeURIComponent(item.code || '')}`, location.pathname + location.search, `${slug} / ${versionNo}`)}>查看需求</Link>
                   {url ? <Button icon={<ExportOutlined />} onClick={() => openWindow(url)}>外部原文</Button> : null}
                 </div>
-              </List.Item>
+              </CompatList.Item>
             );
           }}
         />
@@ -767,7 +767,7 @@ export function WorkbenchDocuments({
           </Descriptions.Item>
           <Descriptions.Item label="外部依赖">
             {version.externalRefs?.length ? (
-              <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                 <Tag color="warning">{version.externalRefs.length} 项</Tag>
                 {version.externalRefs.map((reference: unknown, index: number) => (
                   <Typography.Text key={`${textOf(reference)}:${index}`} type="secondary" copyable className="fl-mono">
@@ -800,11 +800,11 @@ export function WorkbenchDocuments({
       {!versionFeedbacks.length ? (
         <Empty description="暂无标注反馈" />
       ) : (
-        <List
+        <CompatList
           className="fl-list-surface"
           dataSource={versionFeedbacks}
           renderItem={(item) => (
-            <List.Item>
+            <CompatList.Item>
               <article style={itemSurfaceStyle}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                   <Typography.Text strong style={{ flex: 1, minWidth: 0 }}>{textOf(item.title, '未命名反馈')}</Typography.Text>
@@ -851,7 +851,7 @@ export function WorkbenchDocuments({
                   </Button>
                 </Space>
               </article>
-            </List.Item>
+            </CompatList.Item>
           )}
         />
       )}
@@ -873,7 +873,7 @@ export function WorkbenchDocuments({
           label: '协作反馈',
           children: (
             <div style={panelStyle}>
-              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                 <Collapse
                   key={`${routeKey}:${activeTab === 'feedback'}`}
                   defaultActiveKey={activeTab === 'feedback' || versionFeedbacks.length ? ['drafts'] : []}

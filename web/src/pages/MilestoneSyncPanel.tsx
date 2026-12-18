@@ -41,6 +41,61 @@ const LOCAL_TARGETS: Record<string, string> = {
   archive: 'archived',
 };
 
+type BlockerEntry = { blocker: any; index: number };
+type RequirementBlockerGroup = { requirement: string; entries: BlockerEntry[] };
+type VersionBlockerGroup = { version: string; direct: BlockerEntry[]; requirements: RequirementBlockerGroup[] };
+type ProjectBlockerGroup = { project: string; direct: BlockerEntry[]; versions: VersionBlockerGroup[] };
+
+function extractRequirement(blocker: any) {
+  if (blocker?.requirement) return String(blocker.requirement);
+  const target = String(blocker?.target || '');
+  const targetMatch = /^requirement:(.+)$/.exec(target);
+  if (targetMatch) return targetMatch[1];
+  const messageMatch = /(?:需求|requirement)\s+([A-Z0-9][A-Z0-9._-]*)/i.exec(String(blocker?.message || ''));
+  return messageMatch?.[1] || '';
+}
+
+function groupPreflightBlockers(blockers: any[]) {
+  const projects: ProjectBlockerGroup[] = [];
+  const projectMap = new Map<string, ProjectBlockerGroup>();
+  const unscoped: BlockerEntry[] = [];
+  blockers.forEach((blocker, index) => {
+    const project = String(blocker?.project || '').trim();
+    const version = String(blocker?.version || '').trim();
+    const requirement = extractRequirement(blocker);
+    if (!project) {
+      unscoped.push({ blocker: { ...blocker, requirement }, index });
+      return;
+    }
+    let projectGroup = projectMap.get(project);
+    if (!projectGroup) {
+      projectGroup = { project, direct: [], versions: [] };
+      projectMap.set(project, projectGroup);
+      projects.push(projectGroup);
+    }
+    if (!version) {
+      projectGroup.direct.push({ blocker: { ...blocker, requirement }, index });
+      return;
+    }
+    let versionGroup = projectGroup.versions.find(item => item.version === version);
+    if (!versionGroup) {
+      versionGroup = { version, direct: [], requirements: [] };
+      projectGroup.versions.push(versionGroup);
+    }
+    if (!requirement) {
+      versionGroup.direct.push({ blocker: { ...blocker, requirement }, index });
+      return;
+    }
+    let requirementGroup = versionGroup.requirements.find(item => item.requirement === requirement);
+    if (!requirementGroup) {
+      requirementGroup = { requirement, entries: [] };
+      versionGroup.requirements.push(requirementGroup);
+    }
+    requirementGroup.entries.push({ blocker: { ...blocker, requirement }, index });
+  });
+  return { projects, unscoped };
+}
+
 export function MilestoneSyncPanel({ name, item, preflight, journal, execution, writable, onChanged }: Props) {
   const { message } = App.useApp();
   const navigate = useNavigate();
@@ -159,6 +214,19 @@ export function MilestoneSyncPanel({ name, item, preflight, journal, execution, 
 
   const highRisk = isHighRiskAction(planAction) || Boolean(plan?.operations?.some((operation: any) => operation.risk === 'high'));
   const blockers = plan?.blockers || [];
+  const preflightBlockerTree = useMemo(() => groupPreflightBlockers(preflight?.blockers || []), [preflight?.blockers]);
+  const renderBlockerEntry = (entry: BlockerEntry) => (
+    <div className="fl-preflight-blocker" key={`${entry.blocker.code || 'blocker'}-${entry.index}`}>
+      <span>{entry.blocker.message}</span>
+      {entry.blocker.repairTo ? <Button type="link" size="small" onClick={() => navigate(entry.blocker.repairTo)}>前往处理</Button> : null}
+    </div>
+  );
+  const renderRequirementGroup = (group: RequirementBlockerGroup) => (
+    <div className="fl-preflight-node fl-preflight-node--requirement" key={group.requirement}>
+      <div className="fl-preflight-node__label"><span>需求</span><code>{group.requirement}</code></div>
+      <div className="fl-preflight-node__items">{group.entries.map(renderBlockerEntry)}</div>
+    </div>
+  );
   return (
     <section className="fl-detail-section" aria-live="polite">
       <div className="fl-section-head">
@@ -197,16 +265,31 @@ export function MilestoneSyncPanel({ name, item, preflight, journal, execution, 
         <Alert
           type="warning"
           showIcon
-          message="冻结前仍需处理"
+          title="冻结前仍需处理"
           description={(
-            <ul>
-              {preflight.blockers.map((blocker: any, index: number) => (
-                <li key={`${blocker.code}-${index}`}>
-                  {blocker.message}
-                  {blocker.repairTo ? <Button type="link" size="small" onClick={() => navigate(blocker.repairTo)}>前往处理</Button> : null}
-                </li>
+            <div className="fl-preflight-tree">
+              {preflightBlockerTree.unscoped.length ? (
+                <div className="fl-preflight-group">
+                  <div className="fl-preflight-group__title">迭代与平台配置</div>
+                  <div className="fl-preflight-group__items">{preflightBlockerTree.unscoped.map(renderBlockerEntry)}</div>
+                </div>
+              ) : null}
+              {preflightBlockerTree.projects.map(project => (
+                <div className="fl-preflight-group" key={project.project}>
+                  <div className="fl-preflight-group__title"><span>项目</span><code>{project.project}</code></div>
+                  {project.direct.map(renderBlockerEntry)}
+                  {project.versions.map(version => (
+                    <div className="fl-preflight-node fl-preflight-node--version" key={version.version}>
+                      <div className="fl-preflight-node__label"><span>版本</span><code>{version.version}</code></div>
+                      <div className="fl-preflight-node__items">
+                        {version.direct.map(renderBlockerEntry)}
+                        {version.requirements.map(renderRequirementGroup)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         />
       ) : null}
@@ -216,7 +299,7 @@ export function MilestoneSyncPanel({ name, item, preflight, journal, execution, 
           className="fl-mcp-result"
           type="error"
           showIcon
-          message="上次同步未完成"
+          title="上次同步未完成"
           description={journal.operations?.find((operation: any) => operation.status === 'failed')?.error?.message || '可以从未完成步骤继续'}
           action={<Button icon={<ReloadOutlined />} loading={busy === 'resume'} onClick={() => void resume()}>重试未完成步骤</Button>}
         />
@@ -245,7 +328,7 @@ export function MilestoneSyncPanel({ name, item, preflight, journal, execution, 
           <Tag color={groups.conflict.length ? 'error' : 'default'}>冲突 {groups.conflict.length}</Tag>
           <Tag color={groups.lifecycle.length ? 'blue' : 'default'}>状态操作 {groups.lifecycle.length}</Tag>
         </Space>
-        {blockers.length ? <Alert type="error" showIcon message={`仍有 ${blockers.length} 个阻塞项，不能执行`} description={blockers.map((item: any) => item.message).join('；')} /> : null}
+        {blockers.length ? <Alert type="error" showIcon title={`仍有 ${blockers.length} 个阻塞项，不能执行`} description={blockers.map((item: any) => item.message).join('；')} /> : null}
         <Table
           rowKey="key"
           size="small"
@@ -276,7 +359,7 @@ export function MilestoneSyncPanel({ name, item, preflight, journal, execution, 
             <Checkbox checked={confirmUnfinished} onChange={(event) => setConfirmUnfinished(event.target.checked)}>我已确认平台上的未完成任务处理方式</Checkbox>
           </>
         ) : null}
-        {operationError ? <Alert className="fl-mcp-result" type="error" showIcon message={operationError} /> : null}
+        {operationError ? <Alert className="fl-mcp-result" type="error" showIcon title={operationError} /> : null}
         <Alert className="fl-mcp-result" type="info" showIcon icon={<SafetyCertificateOutlined />} message={`计划哈希：${plan?.hash || ''}`} />
       </Modal>
       <Modal

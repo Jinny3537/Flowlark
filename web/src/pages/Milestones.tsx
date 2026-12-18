@@ -1,6 +1,6 @@
 import { scopeCounts } from './workflowModel.js';
 import { useNavigate } from 'react-router-dom';
-import { Button, Input, Select, Space, Table, Tag } from 'antd';
+import { App, Button, Input, Popconfirm, Select, Space, Table, Tag } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
@@ -15,6 +15,7 @@ import { CreateIterationDialog } from './CreateIterationDialog';
 
 export default function Milestones() {
   const navigate = useNavigate();
+  const { message } = App.useApp();
   const { health } = useAppRuntime();
   const writable = health?.canWrite !== false;
   const [items, setItems] = useState<any[]>([]);
@@ -23,6 +24,7 @@ export default function Milestones() {
   const [open, setOpen] = useState(false);
   const [projectFilter, setProjectFilter] = useState<string>();
   const [query, setQuery] = useState('');
+  const [removing, setRemoving] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,6 +37,19 @@ export default function Milestones() {
       setLoading(false);
     }
   }, []);
+
+  const remove = useCallback(async (record: any) => {
+    setRemoving(record.name);
+    try {
+      await api.removeMilestone(record.name);
+      message.success(`已删除迭代「${record.title || record.name}」，可在回收站恢复`);
+      await load();
+    } catch (nextError) {
+      message.error(errorText(nextError, '删除迭代失败'));
+    } finally {
+      setRemoving('');
+    }
+  }, [load, message]);
 
   useEffect(() => {
     void load();
@@ -63,7 +78,7 @@ export default function Milestones() {
           loading={loading}
           locale={{ emptyText: '还没有迭代' }}
           dataSource={items.filter(item => (!projectFilter || (item.project || item.platform?.projectName) === projectFilter) && `${item.title} ${item.versionNo || item.name}`.toLowerCase().includes(query.toLowerCase()))}
-          onRow={(record) => ({ className: 'fl-clickable-row', onClick: () => navigate(`/milestones/${encodeURIComponent(record.name)}`) })}
+          onRow={(record) => ({ className: 'fl-clickable-row', onClick: (event) => { if (!(event.target as HTMLElement).closest('button')) navigate(`/milestones/${encodeURIComponent(record.name)}`); } })}
           columns={[
             { title: '迭代', render: (_, record: any) => <><span className="fl-table-title">{record.title || record.name}</span><div className="fl-muted fl-mono">{record.versionNo || record.name}</div></> },
             { title: '周期', render: (_, record: any) => `${textOf(record.startAt)} 至 ${textOf(record.endAt)}` },
@@ -96,8 +111,22 @@ export default function Milestones() {
                 return <Tag color={health.tone}>{health.label}</Tag>;
               },
             },
+            {
+              title: '操作',
+              width: 90,
+              render: (_, record: any) => <Popconfirm
+                title={`删除迭代「${record.title || record.name}」？`}
+                description="迭代将移入回收站，可在回收站恢复。"
+                okText="删除"
+                cancelText="取消"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => void remove(record)}
+              >
+                <Button type="text" danger size="small" loading={removing === record.name} disabled={!writable || Boolean(removing)}>删除</Button>
+              </Popconfirm>,
+            },
           ]}
-          scroll={{ x: 920 }}
+          scroll={{ x: 1010 }}
         />
       </State>
 

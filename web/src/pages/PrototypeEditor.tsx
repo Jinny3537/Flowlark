@@ -9,7 +9,7 @@ import {
 } from '@ant-design/icons';
 import { Alert, App, Button, Result, Select, Spin, Tag, Tooltip } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, type HealthInfo } from '@/services/api';
 import { errorText } from '@/services/requestModel.js';
 import { textOf } from '@/utils/format';
@@ -111,6 +111,8 @@ function readEditedHtml(frame: HTMLIFrameElement | null) {
 
 export default function PrototypeEditor() {
   const { slug = '', versionNo = '' } = useParams();
+  const [searchParams] = useSearchParams();
+  const platform = searchParams.get('platform') || 'web';
   const navigate = useNavigate();
   const { message, modal } = App.useApp();
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -126,8 +128,8 @@ export default function PrototypeEditor() {
   const [editorState, setEditorState] = useState<EditorState>(EMPTY_STATE);
 
   const workbenchRoute = useMemo(
-    () => `/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionNo)}`,
-    [slug, versionNo],
+    () => `/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionNo)}?platform=${encodeURIComponent(platform)}`,
+    [slug, versionNo, platform],
   );
   const editable = canEditStructure({
     canWrite: health?.canWrite !== false,
@@ -139,8 +141,9 @@ export default function PrototypeEditor() {
     previewPort: health?.previewPort || 7789,
     slug,
     versionNo,
+    platform,
     edit: true,
-  }), [health?.previewPort, slug, versionNo]);
+  }), [health?.previewPort, slug, versionNo, platform]);
 
   const load = useCallback(async () => {
     const requestId = ++loadRequestRef.current;
@@ -256,7 +259,7 @@ export default function PrototypeEditor() {
     try {
       const html = await readEditedHtml(frameRef.current);
       if (!html.trim()) throw new Error('EMPTY_EDIT_HTML');
-      await api.replaceHtml(slug, versionNo, html);
+      await api.replaceHtml(slug, versionNo, html, platform);
       setDirty(false);
       message.success('原型已保存');
       navigate(workbenchRoute, { replace: true });
@@ -277,7 +280,7 @@ export default function PrototypeEditor() {
         <Alert
           type="error"
           showIcon
-          message="原型编辑页加载失败"
+          title="原型编辑页加载失败"
           description={error}
           action={(
             <div className={styles.stateActions}>

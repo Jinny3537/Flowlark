@@ -1,3 +1,4 @@
+import { CompatList } from '@/components/CompatList';
 import { useEffect, useRef, useState } from 'react';
 import {
   CopyOutlined,
@@ -14,7 +15,6 @@ import {
   Form,
   Input,
   InputNumber,
-  List,
   Select,
   Space,
   Switch,
@@ -146,16 +146,16 @@ export function WorkspaceSection({
         </Form>
       </div> }]} />
       <Divider />
-      <List
+      <CompatList
         dataSource={workspaces.items || []}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无工作区" /> }}
         renderItem={(item: any) => (
-          <List.Item actions={[<Button key="remove" type="text" danger disabled={!canWrite || Boolean(busy)} loading={busy === `workspaceRemove:${item.path}`} onClick={() => onRemove(item.path)}>移除</Button>]}>
-            <List.Item.Meta title={item.name} description={<code>{item.path}</code>} />
+          <CompatList.Item actions={[<Button key="remove" type="text" danger disabled={!canWrite || Boolean(busy)} loading={busy === `workspaceRemove:${item.path}`} onClick={() => onRemove(item.path)}>移除</Button>]}>
+            <CompatList.Item.Meta title={item.name} description={<code>{item.path}</code>} />
             <Tag color={item.missing ? 'red' : item.mode === 'mirror' ? 'gold' : 'green'}>
               {item.missing ? '路径缺失' : item.mode === 'mirror' ? '只读镜像' : '可用'}
             </Tag>
-          </List.Item>
+          </CompatList.Item>
         )}
       />
     </section>
@@ -169,9 +169,12 @@ export function GitRemoteSection({ remote, remoteUrl, canWrite, busy, onRemoteUr
       <Space.Compact className="fl-full-width">
         <Input value={remoteUrl} onChange={(e) => onRemoteUrlChange(e.target.value)} disabled={!canWrite} placeholder="git@github.com:team/prototypes.git" />
         <Button type="primary" disabled={!canWrite || Boolean(busy) || !remoteUrl.trim() || remoteUrl.trim() === remote?.url} loading={busy === 'gitRemote'} onClick={onSave}>保存</Button>
-        <Button danger disabled={!canWrite || Boolean(busy) || !remote} onClick={onRemove}>移除</Button>
       </Space.Compact>
       {remote ? <p className="fl-settings-help">当前：<code>{remote.url}</code></p> : null}
+      <div className="fl-settings-danger-zone">
+        <div><strong>移除远端</strong><span>停止向此远端同步，不会删除远端仓库。</span></div>
+        <Button danger disabled={!canWrite || Boolean(busy) || !remote} onClick={onRemove}>移除</Button>
+      </div>
     </section>
   );
 }
@@ -234,8 +237,8 @@ export function ConfigGroupSection({ group, canWrite, busy, onSave, onConfirmSav
   };
   return <section className="fl-settings-section">
     <div className="fl-section-head"><div><h2>{group.label}</h2><p>{SECTION_DESCRIPTIONS[group.key]}</p></div></div>
-    {error ? <Alert type="error" showIcon message={error} /> : null}
-    {notice ? <Alert type="success" showIcon message={notice} /> : null}
+    {error ? <Alert type="error" showIcon title={error} /> : null}
+    {notice ? <Alert type="success" showIcon title={notice} /> : null}
     <div className="fl-config-list">{visible.map(item => <div className="fl-config-row" key={item.key}>
       <div className="fl-config-copy"><strong>{item.label}{item.danger ? <Tag color="red">高风险</Tag> : null}{!item.isDefault ? <Tag>已修改</Tag> : null}</strong>{item.note ? <span>{item.note}</span> : null}{item.key === 'integrations.wecomChatId' ? <span>已有会话 ID 时会优先使用 CLI；如需使用 Webhook，请清空会话 ID 后保存。</span> : null}</div>
       <div className="fl-config-control">{renderControl(item)}{!item.isDefault && canWrite ? <Tooltip title="恢复默认值"><Button aria-label={`恢复${item.label}默认值`} disabled={disabled || Object.keys(draft).length > 0} icon={<RollbackOutlined />} onClick={() => onReset(item.key)} /></Tooltip> : null}</div>

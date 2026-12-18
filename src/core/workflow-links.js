@@ -27,7 +27,8 @@ export function workflowLinks(root, { requirement, project, version, milestone }
   const matches = entry => type === 'requirement' ? entry.requirement === requirement : entry.project === project && (entry.version || entry.versionNo) === version
   const all = listMilestones(root)
   if (type === 'milestone' && !all.some(m => m.name === milestone)) throw err.notFound('来源迭代')
-  const milestones = all.filter(m => type === 'milestone' ? m.name === milestone : m.items.some(matches))
+  const milestones = all.filter(m => type === 'milestone' ? m.name === milestone
+    : m.items.some(matches) || (m.versions || []).some(entry => entry.project === project && entry.version === version))
     .map(m => ({ ...m, items: type === 'milestone' ? m.items : m.items.filter(matches) }))
   const deliveries = listSnapshots(root).filter(s => type === 'milestone' ? s.milestone === milestone : (s.items || []).some(matches))
     .map(s => ({ name: s.name, title: s.title, milestone: s.milestone, createdAt: s.createdAt, schemaVersion: s.schemaVersion,

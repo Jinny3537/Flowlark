@@ -179,11 +179,11 @@ export function FeedbackDrawer({
       open={open}
       title="记录原型反馈"
       placement="right"
-      width="min(460px, 100vw)"
+      size="min(460px, 100vw)"
       destroyOnHidden
       closable={!saving && !capturing}
       keyboard={!saving && !capturing}
-      maskClosable={!saving && !capturing}
+      mask={{ closable: !saving && !capturing }}
       onClose={handleClose}
       footer={(
         <div style={footerStyle}>
@@ -205,7 +205,7 @@ export function FeedbackDrawer({
         showIcon
         type="info"
         style={alertStyle}
-        message="反馈会保存到当前版本上下文，提交后可在标注反馈中继续处理。"
+        title="反馈会保存到当前版本上下文，提交后可在标注反馈中继续处理。"
       />
 
       <Form<FeedbackFields>

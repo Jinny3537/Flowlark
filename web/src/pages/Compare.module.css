@@ -84,7 +84,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--fl-s-1);
 }
 
 .summaryItem span {

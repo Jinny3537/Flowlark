@@ -28,7 +28,7 @@ export function VersionOnlineControl({ slug, version, disabled, onChanged }: {
     }
   };
   return <Space size={4}>
-    <Popover trigger="click" title="上线联动" content={<Space direction="vertical" style={{ width: 340 }}>
+    <Popover trigger="click" title="上线联动" content={<Space orientation="vertical" style={{ width: 340 }}>
       <Typography.Text>标记已上线后，自动结束关联冲刺并关闭任务平台版本。</Typography.Text>
       <Typography.Text type="secondary">请先在迭代中关联当前版本。跨版本共用冲刺需先拆分，未完成任务需在任务平台处理。</Typography.Text>
       {version.releaseBinding && <Typography.Text>平台项目 {version.releaseBinding.projectId} · 版本 {version.releaseBinding.versionId}</Typography.Text>}
@@ -36,7 +36,7 @@ export function VersionOnlineControl({ slug, version, disabled, onChanged }: {
         <InputNumber aria-label="任务平台版本 ID" placeholder="任务平台版本 ID" min={1} precision={0} value={versionId} onChange={setVersionId} disabled={disabled || busy} style={{ width: '100%' }} />
         <Button disabled={disabled || busy || !versionId} loading={busy} onClick={() => void run(true)}>保存关联</Button>
       </Space.Compact>}
-      {sync?.error && <Alert type="warning" showIcon message={sync.error.message} />}
+      {sync?.error && <Alert type="warning" showIcon title={sync.error.message} />}
       {(sync?.operations || []).map((step: any) => <Typography.Text key={`${step.kind}:${step.id}`}>
         {step.kind === 'sprint.end' ? '结束冲刺' : '关闭版本'} {step.id} · {step.status === 'completed' ? '已完成' : step.status === 'failed' ? '失败，待重试' : step.status === 'running' ? '执行中' : '待执行'}
       </Typography.Text>)}

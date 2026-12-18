@@ -156,7 +156,7 @@ export function ActiveScopeChangeDialog({ open, name, item, requirements, projec
       />
       {!plan ? (
         <>
-          <Alert className="fl-mcp-result" type="warning" showIcon message="这是高风险范围变更" description="当前迭代保持进行中；只有远端操作全部执行并回读验证成功后，候选范围才会写入 Flowlark。" />
+          <Alert className="fl-mcp-result" type="warning" showIcon title="这是高风险范围变更" description="当前迭代保持进行中；只有远端操作全部执行并回读验证成功后，候选范围才会写入 Flowlark。" />
           <Table
             rowKey={(entry: any) => `${entry.requirement}:${entry.project}:${entry.version}`}
             size="small"
@@ -223,12 +223,12 @@ export function ActiveScopeChangeDialog({ open, name, item, requirements, projec
             ]}
             scroll={{ x: 620, y: 260 }}
           />
-          <Alert className="fl-mcp-result" type="info" showIcon message={`变更原因：${reason}`} description={`计划哈希：${plan.hash}`} />
+          <Alert className="fl-mcp-result" type="info" showIcon title={`变更原因：${reason}`} description={`计划哈希：${plan.hash}`} />
           <Checkbox checked={impactConfirmed} onChange={(event) => setImpactConfirmed(event.target.checked)}>我已审阅任务迁入、迁出和未完成任务影响</Checkbox>
           <Button className="fl-mcp-result" onClick={() => { setPlan(null); setResolutions({}); setImpactConfirmed(false); }}>返回修改候选范围</Button>
         </>
       )}
-      {error ? <Alert className="fl-mcp-result" type="error" showIcon message={error} /> : null}
+      {error ? <Alert className="fl-mcp-result" type="error" showIcon title={error} /> : null}
     </Modal>
   );
 }

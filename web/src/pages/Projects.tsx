@@ -1,5 +1,6 @@
+import { CompatList } from '@/components/CompatList';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, App, Badge, Button, Checkbox, Divider, Dropdown, Empty, Form, Input, List, Modal, Select, Space, Switch, Tag } from 'antd';
+import { Alert, App, Button, Checkbox, Divider, Dropdown, Empty, Form, Input, Modal, Select, Space, Switch, Tag } from 'antd';
 import { ArrowRightOutlined, DeleteOutlined, UndoOutlined, EditOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/PageHeader';
@@ -183,7 +184,7 @@ export default function Projects() {
                           </strong>
                           <span className="fl-project-entry-code fl-mono">{textOf(item.code, item.slug)}</span>
                         </span>
-                        <Badge status={item.archived ? 'default' : 'success'} text={item.archived ? '已归档' : '进行中'} />
+                        <span className="fl-project-status">{item.archived ? '已归档' : '进行中'}</span>
                       </span>
                       {latest ? (
                         <span className="fl-project-version-panel">
@@ -238,7 +239,7 @@ export default function Projects() {
       </State>
 
       <Modal title="项目回收站" open={trashOpen} onCancel={() => setTrashOpen(false)} footer={<Button onClick={() => setTrashOpen(false)}>关闭</Button>}>
-        <List dataSource={deleted} locale={{ emptyText: '暂无已删除项目' }} renderItem={(project: any) => <List.Item actions={[<Button key="restore" icon={<UndoOutlined />} disabled={!writable || Boolean(restoring)} loading={restoring === project.slug} onClick={() => void restoreProject(project)}>恢复</Button>]}><List.Item.Meta title={`${project.name} · ${project.code}`} description={`${project.versionCount} 个原型版本 · 删除于 ${fmtTime(project.deletedAt)}`} /></List.Item>} />
+        <CompatList dataSource={deleted} locale={{ emptyText: '暂无已删除项目' }} renderItem={(project: any) => <CompatList.Item actions={[<Button key="restore" icon={<UndoOutlined />} disabled={!writable || Boolean(restoring)} loading={restoring === project.slug} onClick={() => void restoreProject(project)}>恢复</Button>]}><CompatList.Item.Meta title={`${project.name} · ${project.code}`} description={`${project.versionCount} 个原型版本 · 删除于 ${fmtTime(project.deletedAt)}`} /></CompatList.Item>} />
       </Modal>
       <Modal
         title={editingProject ? '编辑项目' : '新建项目'}
@@ -288,7 +289,7 @@ export default function Projects() {
               <Checkbox>已归档</Checkbox>
             </Form.Item>
           </Space>
-          <Divider orientation="left">发版邮件</Divider>
+          <Divider titlePlacement="left">发版邮件</Divider>
           <Form.Item
             name={['releaseMail', 'enabled']}
             valuePropName="checked"
@@ -333,7 +334,7 @@ export default function Projects() {
                 <Alert
                   type="info"
                   showIcon
-                  message="发件人使用当前 wecom-cli 授权身份"
+                  title="发件人使用当前 wecom-cli 授权身份"
                   description="Flowlark 不保存企业微信 Bot Secret；正式发版前会展示最终收件人、主题和正文。"
                 />
               </div>

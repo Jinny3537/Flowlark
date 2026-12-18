@@ -1,11 +1,10 @@
-import { Alert, App, Badge, Button, Menu, Tabs, Space } from 'antd';
+import { Alert, App, Button, Menu, Tabs, Space } from 'antd';
 import type { MenuProps } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAppRuntime } from '@/runtime/AppRuntime';
 import { GitDrawer } from '@/components/GitDrawer';
 import { SETTINGS_NAV, settingsLocation } from './settings/settingsModel.js';
-import { IntegrationActions } from './settings/IntegrationActions';
 import { PageHeader } from '@/components/PageHeader';
 import { State } from '@/components/State';
 import { api, type ConfigItem, type HealthInfo } from '@/services/api';
@@ -19,6 +18,7 @@ import {
 } from './settings/SettingsSections';
 import { OperationLog } from './settings/OperationLog';
 import { McpSection } from './settings/McpSection';
+import { FeedbackSection, NotificationSection } from './settings/IntegrationSections';
 import { SoftwareUpdateSection } from './settings/SoftwareUpdateSection';
 import Trash from './Trash';
 import { TeamSection } from './settings/TeamSection';
@@ -256,7 +256,7 @@ export default function Settings() {
     label: (
       <span className="fl-settings-menu-label">
         {section.label}
-        {section.modified ? <Badge count={section.modified} size="small" /> : null}
+        {section.modified ? <span className="fl-settings-modified-count">{section.modified}</span> : null}
       </span>
     ),
   }));
@@ -265,7 +265,7 @@ export default function Settings() {
     <main className="fl-page">
       <PageHeader eyebrow="工作区配置" title="设置" description="管理工作区、团队访问和外部连接，让配置清晰生效。" />
       <State loading={loading} error={error} onRetry={load} empty={false}>
-        {problems.map((problem) => <Alert key={problem} type="warning" showIcon message={problem} className="fl-dashboard-alert" />)}
+        {problems.map((problem) => <Alert key={problem} type="warning" showIcon title={problem} className="fl-dashboard-alert" />)}
         <div className="fl-settings-shell">
           <aside className="fl-settings-nav">
             <Menu mode="inline" selectedKeys={[activeMeta?.key]} items={menuItems} onClick={selectSection} />
@@ -327,18 +327,34 @@ export default function Settings() {
 
             {activeTab === 'mcp' ? <McpSection canWrite={canWrite} /> : null}
 
-            {groups.map(group => <div key={group.key} hidden={group.key !== activeTab}>
+            {activeTab === 'feedback' ? (
+              <FeedbackSection
+                items={items}
+                canWrite={canWrite}
+                onSave={save}
+                onConfirmSave={confirmSave}
+              />
+            ) : null}
+
+            {activeTab === 'notifications' ? (
+              <NotificationSection
+                items={items}
+                canWrite={canWrite}
+                onSave={save}
+                onConfirmSave={confirmSave}
+              />
+            ) : null}
+
+            {groups.filter(group => !['feedback', 'notifications'].includes(group.key)).map(group => <div key={group.key} hidden={group.key !== activeTab}>
               <ConfigGroupSection
                 group={group}
                 canWrite={canWrite}
                 busy={busy}
                 onSave={save}
                 onConfirmSave={confirmSave}
-                onReset={(key) => void reset(key)}
               />
             </div>)}
 
-            {['feedback', 'notifications'].includes(activeTab) ? <IntegrationActions key={`${activeTab}:${JSON.stringify(items.map(item => item.value))}`} kind={activeTab} items={items} canWrite={canWrite} /> : null}
             {activeTab === 'server' ? <section className="fl-settings-section"><h2>搜索索引</h2><p>跨工作区搜索缺少内容时，重建本机索引。</p><Button disabled={!canWrite || Boolean(busy)} loading={busy === 'workspaceIndex'} onClick={() => void rebuildWorkspaceIndex()}>重建索引</Button></section> : null}
 
             {!['mcp', 'team', 'trash', 'softwareUpdate', 'oplog'].includes(activeTab) ? (

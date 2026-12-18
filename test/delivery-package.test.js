@@ -42,6 +42,47 @@ test('交付包冻结需求、原型、规格书和附件，源文件变更不�
   t.assert.equal(Number(output.trim()), snapshot.files.length + 2)
 })
 
+test('研发交付包自动生成可读文档和 AI Context Pack', t => {
+  const { hub, items } = fixture()
+  const snapshot = hub.createSnapshot({
+    name: 'dev-pack',
+    title: '订单查询研发交付',
+    items,
+    summary: '支持研发直接实现订单查询',
+    nonGoals: '本次不改订单编辑',
+    constraints: '必须保留权限校验',
+    acceptance: '有权限用户可以查询订单\n无权限用户不能看到数据',
+    openQuestions: '分页默认大小待确认',
+  })
+  t.assert.equal(snapshot.deliveryPackageVersion, 1)
+  t.assert.equal(snapshot.context.kind, 'flowlark-delivery-context')
+  for (const file of [
+    'delivery/requirement.md',
+    'delivery/specification.md',
+    'delivery/acceptance.md',
+    'delivery/change-log.md',
+    'delivery/implementation-context.md',
+    'delivery/flowlark-context.json',
+  ]) {
+    t.assert.ok(snapshot.files.some((entry) => entry.path === file), `缺少 ${file}`)
+  }
+  t.assert.match(hub.getSnapshotFile('dev-pack', 'delivery/acceptance.md').toString(), /有权限用户可以查询订单/)
+  const context = JSON.parse(hub.getSnapshotFile('dev-pack', 'delivery/flowlark-context.json'))
+  t.assert.equal(context.scope[0].requirement, 'REQ-1')
+  t.assert.equal(context.rules.constraints, '必须保留权限校验')
+  t.assert.deepEqual(hub.getSnapshotContext('dev-pack'), context)
+})
+
+test('研发交付包可以通过服务门面导出 ZIP', t => {
+  const { root, hub, items } = fixture()
+  hub.createSnapshot({ name: 'cli-pack', items, acceptance: '完成订单查询' })
+  const output = path.join(root, 'exports')
+  const result = hub.exportSnapshot('cli-pack', output)
+  t.assert.equal(result.file, path.join(output, 'cli-pack.zip'))
+  t.assert.ok(fs.existsSync(result.file))
+  t.assert.equal(fs.readFileSync(result.file).readUInt32LE(), 0x04034b50)
+})
+
 test('空范围、丢失文件、非法路径、重复映射被拒绝，缺规格仅提示', t => {
   const { root, hub, items } = fixture()
   t.assert.throws(() => hub.createSnapshot({ name: 'empty', items: [] }), e => e.code === 'SNAPSHOT_BLOCKED')
@@ -77,6 +118,19 @@ test('多需求共享版本只冻结一份原型，变更交付保留前次引�
   t.assert.equal(first.files.filter(f => f.kind === 'prototype').length, 1)
   t.assert.equal(hub.createSnapshot({ name: 'S2', items, supersedes: 'S1', purpose: 'acceptance' }).supersedes, 'S1')
   t.assert.throws(() => hub.createSnapshot({ name: 'S3', items, supersedes: 'missing' }))
+})
+
+test('冻结交付包不原地编辑，支持带原因作废并保留材料审计', t => {
+  const { hub, items } = fixture()
+  const snapshot = hub.createSnapshot({ name: 'voidable', items, summary: '首版交付' })
+  t.assert.equal(snapshot.status, 'active')
+  t.assert.throws(() => hub.voidSnapshot('voidable', ''), e => e.code === 'SNAPSHOT_VOID_REASON_REQUIRED')
+  const voided = hub.voidSnapshot('voidable', '需求已拆分，改由新的交付包承接')
+  t.assert.equal(voided.status, 'void')
+  t.assert.equal(voided.voidReason, '需求已拆分，改由新的交付包承接')
+  t.assert.equal(hub.getSnapshotFile('voidable', 'index.html').toString().includes('研发交付包'), true)
+  t.assert.equal(hub.voidSnapshot('voidable', '重复作废').voidReason, voided.voidReason)
+  t.assert.throws(() => hub.createSnapshot({ name: 'invalid-revision', items, supersedes: 'voidable' }), e => e.code === 'SNAPSHOT_SUPERSEDES_VOID')
 })
 
 test('附件复制失败时不留下半份交付，可修复后重试', t => {

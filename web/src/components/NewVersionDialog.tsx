@@ -66,6 +66,7 @@ type NewVersionForm = {
   project?: string;
   versionNo?: string;
   title?: string;
+  platform?: string;
 };
 
 type BatchItem = {
@@ -123,6 +124,7 @@ export function NewVersionDialog({
   const [changes, setChanges] = useState<ChangeItem[]>([]);
   const [requirements, setRequirements] = useState<RequirementLink[]>([]);
   const [mode, setMode] = useState<SourceMode>('file');
+  const [platform, setPlatform] = useState('web');
   const [fileName, setFileName] = useState('');
   const [fileDraft, setFileDraft] = useState('');
   const [pastedHtml, setPastedHtml] = useState('');
@@ -188,6 +190,7 @@ export function NewVersionDialog({
     form.setFieldsValue({ project: slug || undefined });
     setChanges([]);
     setRequirements([]);
+    setPlatform('web');
     setMode('file');
     setVersionTouched(false);
     setTitleTouched(false);
@@ -426,6 +429,7 @@ export function NewVersionDialog({
           title: item.title,
           changes: itemChanges,
           requirements,
+          platform,
         });
         return { item: { ...item, changes: itemChanges }, check };
       }));
@@ -464,6 +468,7 @@ export function NewVersionDialog({
             html: item.html,
             changes: (item as any).changes,
             requirements: requirements.filter((requirement) => requirement.code?.trim()),
+            platform,
           });
           results = results.map((current) => current.id === item.id ? {
             ...current,
@@ -537,6 +542,7 @@ export function NewVersionDialog({
         html: acceptedHtml,
         changes: cleanChanges,
         requirements: cleanRequirements,
+        platform,
       });
       setPreflight(check);
       setBlockerFields(check.blockers || []);
@@ -549,6 +555,7 @@ export function NewVersionDialog({
         html: acceptedHtml,
         changes: cleanChanges,
         requirements: cleanRequirements,
+        platform,
       });
       message.success(`版本 ${versionNo} 已创建`);
       const path = `/projects/${encodeURIComponent(project)}/versions/${encodeURIComponent(versionNo)}`;
@@ -637,22 +644,26 @@ export function NewVersionDialog({
   const firstCreatedBatch = batchQueue.find((item) => item.status === 'created');
   const batchSummary = queueResultSummary(batchQueue);
 
+  const openCreatedVersion = () => {
+    const created = publishResult || firstCreatedBatch;
+    if (!created) return false;
+    const project = String(slug || created.project || form.getFieldValue('project') || '').trim();
+    const versionNo = String(created.versionNo || '').trim();
+    if (!project || !versionNo) return false;
+    onCreated(project, versionNo);
+    return true;
+  };
+
   const handleOk = () => {
-    if (publishResult) return onCreated(publishResult.project, publishResult.versionNo);
-    if (batchSummary.pending === 0 && firstCreatedBatch) {
-      return onCreated(String(slug || form.getFieldValue('project') || ''), firstCreatedBatch.versionNo);
+    if (publishResult || (batchSummary.pending === 0 && firstCreatedBatch)) {
+      if (openCreatedVersion()) return;
     }
     void submit();
   };
 
   const handleCancel = () => {
-    if (publishResult) {
-      onCreated(publishResult.project, publishResult.versionNo);
-      return;
-    }
-    if (batchSummary.pending === 0 && firstCreatedBatch) {
-      onCreated(String(slug || form.getFieldValue('project') || ''), firstCreatedBatch.versionNo);
-      return;
+    if (publishResult || (batchSummary.pending === 0 && firstCreatedBatch)) {
+      if (openCreatedVersion()) return;
     }
     onClose();
   };
@@ -671,7 +682,7 @@ export function NewVersionDialog({
       cancelText={publishResult || (batchSummary.pending === 0 && firstCreatedBatch) ? '完成' : '取消'}
       confirmLoading={saving}
       closable={!saving}
-      maskClosable={!saving}
+      mask={{ closable: !saving }}
       onOk={handleOk}
       onCancel={handleCancel}
     >
@@ -716,7 +727,7 @@ export function NewVersionDialog({
         className="fl-new-version-intro"
         type="info"
         showIcon
-        message="请导入在外部工具中修改完成的原型，并关联需求、填写变更日志。归档不会自动切换本次开发依据。"
+        title="请导入在外部工具中修改完成的原型，并关联需求、填写变更日志。归档不会自动切换本次开发依据。"
       />
 
       <Form form={form} layout="vertical">
@@ -746,6 +757,15 @@ export function NewVersionDialog({
               { label: 'URL', value: 'url' },
             ]}
             onChange={changeMode}
+          />
+        </Form.Item>
+
+        <Form.Item label="原型平台" name="platform">
+          <Segmented
+            block
+            options={[{ label: 'Web 端', value: 'web' }, { label: '移动端', value: 'mobile' }]}
+            value={platform}
+            onChange={(value) => setPlatform(String(value))}
           />
         </Form.Item>
 
@@ -897,7 +917,7 @@ export function NewVersionDialog({
         ) : null}
 
         {sourceError ? (
-          <Alert className="fl-new-version-source-alert" type="error" showIcon message={sourceError} role="alert" />
+          <Alert className="fl-new-version-source-alert" type="error" showIcon title={sourceError} role="alert" />
         ) : null}
 
         {externalRefs.length ? (
@@ -905,7 +925,7 @@ export function NewVersionDialog({
             className="fl-new-version-source-alert"
             type="warning"
             showIcon
-            message={`检测到 ${externalRefs.length} 个外部依赖，断网时可能影响样式。`}
+            title={`检测到 ${externalRefs.length} 个外部依赖，断网时可能影响样式。`}
             description={(
               <>
                 <Button
@@ -989,7 +1009,7 @@ export function NewVersionDialog({
             className="fl-new-version-source-alert"
             type="warning"
             showIcon
-            message={`发现 ${impacts.length} 条历史关联`}
+            title={`发现 ${impacts.length} 条历史关联`}
             description={(
               <div className="fl-new-version-impact-list">
                 {impacts.map((item, index) => (
@@ -1003,7 +1023,7 @@ export function NewVersionDialog({
             )}
           />
         ) : impactChecked ? (
-          <Alert className="fl-new-version-source-alert" type="success" showIcon message="未发现历史关联" />
+          <Alert className="fl-new-version-source-alert" type="success" showIcon title="未发现历史关联" />
         ) : null}
           </>
         ) : null}
@@ -1033,7 +1053,7 @@ export function NewVersionDialog({
             className="fl-new-version-source-alert"
             type="error"
             showIcon
-            message={`发布前检查发现 ${preflight.blockers.length} 个阻断项`}
+            title={`发布前检查发现 ${preflight.blockers.length} 个阻断项`}
             description={<ul>{preflight.blockers.map((item: any, index: number) => <li key={`${item.code}-${index}`}>{item.message}</li>)}</ul>}
           />
         ) : null}
@@ -1043,7 +1063,7 @@ export function NewVersionDialog({
             className="fl-new-version-source-alert"
             type="warning"
             showIcon
-            message={`发布前检查有 ${preflight.warnings.length} 条提醒`}
+            title={`发布前检查有 ${preflight.warnings.length} 条提醒`}
             description={(
               <div>
                 <ul>{preflight.warnings.map((item: any, index: number) => <li key={`${item.code}-${index}`}>{item.message}</li>)}</ul>

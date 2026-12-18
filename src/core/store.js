@@ -14,6 +14,13 @@ import { stringify, parse } from './json.js'
  */
 export const VERSION_NO_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$/
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,39}$/
+export const PLATFORM_RE = /^[a-z][a-z0-9-]{0,15}$/
+
+export function assertPlatform(platform = 'web') {
+  const value = String(platform || 'web').trim().toLowerCase()
+  if (!PLATFORM_RE.test(value)) throw err.bad('PLATFORM_INVALID', `平台「${platform}」不合法`, '只允许小写字母、数字和连字符')
+  return value
+}
 
 export function assertVersionNo(no) {
   if (!no || !VERSION_NO_RE.test(no)) {
@@ -44,7 +51,10 @@ export const paths = {
   baselineFile: (root, slug) => path.join(root, 'projects', slug, 'BASELINE'),
   versions: (root, slug) => path.join(root, 'projects', slug, 'versions'),
   versionJson: (root, slug, no) => path.join(root, 'projects', slug, 'versions', `${no}.json`),
-  versionHtml: (root, slug, no) => path.join(root, 'projects', slug, 'versions', `${no}.html`),
+  versionHtml: (root, slug, no, platform = 'web') => {
+    const p = assertPlatform(platform)
+    return path.join(root, 'projects', slug, 'versions', p === 'web' ? `${no}.html` : `${no}.${p}.html`)
+  },
   versionSpec: (root, slug, no) => path.join(root, 'projects', slug, 'versions', `${no}.spec.md`),
   attachments: (root, slug, no) => path.join(root, 'projects', slug, 'versions', `${no}.files`),
   requirements: (root) => path.join(root, 'requirements'),
@@ -54,6 +64,7 @@ export const paths = {
   requirementFiles: (root, code) => path.join(root, 'requirements', code, 'files'),
   milestones: (root) => path.join(root, 'milestones'),
   milestoneFile: (root, name) => path.join(root, 'milestones', `${name}.json`),
+  milestoneTrash: (root) => path.join(root, '.flowlark', 'milestone-trash'),
   snapshots: (root) => path.join(root, 'snapshots'),
   snapshotFile: (root, name) => path.join(root, 'snapshots', `${name}.json`),
   views: (root) => path.join(root, 'views'),
@@ -216,15 +227,28 @@ export function writeVersion(root, slug, version) {
   fs.writeFileSync(paths.versionJson(root, slug, version.versionNo), stringify(version, 'version'), 'utf8')
 }
 
-export function readHtml(root, slug, no) {
-  const f = paths.versionHtml(root, slug, no)
+export function readHtml(root, slug, no, platform = 'web') {
+  const f = paths.versionHtml(root, slug, no, platform)
   if (!fs.existsSync(f)) return null
   return fs.readFileSync(f)
 }
 
-export function writeHtml(root, slug, no, content) {
+export function writeHtml(root, slug, no, content, platform = 'web') {
   fs.mkdirSync(paths.versions(root, slug), { recursive: true })
-  fs.writeFileSync(paths.versionHtml(root, slug, no), content)
+  fs.writeFileSync(paths.versionHtml(root, slug, no, platform), content)
+}
+
+export function listVersionPlatforms(root, slug, no) {
+  const dir = paths.versions(root, slug)
+  if (!fs.existsSync(dir)) return []
+  const escaped = String(no).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const re = new RegExp(`^${escaped}(?:\\.([a-z][a-z0-9-]{0,15}))?\\.html$`)
+  const platforms = new Set()
+  for (const name of fs.readdirSync(dir)) {
+    const match = re.exec(name)
+    if (match) platforms.add(match[1] || 'web')
+  }
+  return [...platforms].sort()
 }
 
 export function readSpec(root, slug, no) {
@@ -291,7 +315,7 @@ export function trashVersion(root, slug, no, deletedBy) {
   // 附件目录一起搬 —— 否则恢复出来的版本会丢掉挂在上面的 PRD 和截图
   for (const p of [
     paths.versionJson(root, slug, no),
-    paths.versionHtml(root, slug, no),
+    ...listVersionPlatforms(root, slug, no).map((platform) => paths.versionHtml(root, slug, no, platform)),
     paths.versionSpec(root, slug, no),
     paths.attachments(root, slug, no)
   ]) {

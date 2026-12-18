@@ -53,7 +53,7 @@ export function OperationLog({ embedded = false }: { embedded?: boolean }) {
       </Space>
       <State error={error} onRetry={load} empty={false}>
         <Table<OperationLogEntry>
-          rowKey={(record, index) => `${record.at || 'unknown'}:${record.action || 'unknown'}:${index}`}
+          rowKey={(record) => `${record.at || 'unknown'}:${record.action || 'unknown'}:${record.actor || 'unknown'}:${record.project || 'unknown'}:${record.detail || ''}`}
           dataSource={filtered}
           loading={loading}
           pagination={{ pageSize: 20, showSizeChanger: false }}

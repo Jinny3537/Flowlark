@@ -1,7 +1,7 @@
 {
   "name": "flowlark",
   "version": "0.8.0",
-  "description": "Flowlark — Where prototypes flow。本地原型版本库：CLI 管数据，浏览器看原型，数据是纯文本文件直接进 Git",
+  "description": "Flowlark — Where prototypes flow。面向研发的本地产品交付包生成器：CLI 管数据和上下文，浏览器补材料与冻结交付",
   "type": "module",
   "license": "MIT",
   "author": "flowlark contributors",

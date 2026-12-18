@@ -2,7 +2,6 @@ import {
   ArrowRightOutlined,
   DeleteOutlined,
   DownloadOutlined,
-  ExclamationCircleOutlined,
   FileExcelOutlined,
   FileImageOutlined,
   FileMarkdownOutlined,
@@ -12,7 +11,6 @@ import {
   FileUnknownOutlined,
   FileWordOutlined,
   FileZipOutlined,
-  FireOutlined,
   FolderOpenOutlined,
   PlusOutlined,
   UploadOutlined,
@@ -20,7 +18,6 @@ import {
 import {
   Alert,
   App,
-  Badge,
   Button,
   Empty,
   Input,
@@ -33,7 +30,7 @@ import {
   Upload,
 } from 'antd';
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/services/api';
 import { fmtSize, fmtTime } from '@/utils/format';
 import { groupChanges } from './workbenchModel.js';
@@ -119,7 +116,6 @@ export function ChangeList({
                     </div>
                     {showHot && hotCount > 2 ? (
                       <div style={primitiveStyles.hotNotice}>
-                        <FireOutlined aria-hidden />
                         <span>该区域在所选区间内被修改了 {hotCount} 次，建议重点确认</span>
                       </div>
                     ) : null}
@@ -169,6 +165,7 @@ export type RequirementLink = {
   url?: string;
   location?: string;
   scope?: string;
+  versions?: Array<{ project?: string; versionNo?: string }>;
 };
 
 type RequirementEditorProps = {
@@ -184,6 +181,7 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
   const [retry, setRetry] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [projectFilter, setProjectFilter] = useState<string>();
+  const [versionFilter, setVersionFilter] = useState<string>();
   const [pendingCodes, setPendingCodes] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -194,8 +192,23 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
   const selectedCodes = new Set(selected.map(row => row.code!.trim()));
   const projectOptions = [...new Set(requirements.map(item => item.project || ''))].sort()
     .map(project => ({ value: project, label: project || '未分项目' }));
+  const versionOptions = useMemo(() => {
+    const versions = new Map<string, { project: string; versionNo: string }>();
+    requirements.forEach(item => (item.versions || []).forEach(version => {
+      const project = String(version.project || '').trim();
+      const versionNo = String(version.versionNo || '').trim();
+      if (versionNo) versions.set(`${project}\u0000${versionNo}`, { project, versionNo });
+    }));
+    return [...versions.values()]
+      .sort((a, b) => `${a.project}/${a.versionNo}`.localeCompare(`${b.project}/${b.versionNo}`))
+      .map(version => ({
+        value: `${version.project}\u0000${version.versionNo}`,
+        label: version.project ? `${version.project} / ${version.versionNo}` : version.versionNo,
+      }));
+  }, [requirements]);
   const matchingRequirements = requirements.filter(item =>
     (projectFilter === undefined || (item.project || '') === projectFilter)
+    && (versionFilter === undefined || (item.versions || []).some(version => `${version.project || ''}\u0000${version.versionNo || ''}` === versionFilter))
     && `${item.code || ''} ${item.title || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
   const addPending = () => {
     const additions = requirements.filter(item => pendingCodes.includes(item.code || '') && !selectedCodes.has(item.code || ''))
@@ -248,7 +261,7 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
   return (
     <div style={primitiveStyles.editor}>
       <Button icon={<PlusOutlined />} disabled={disabled} onClick={() => {
-        setPendingCodes([]); setSearch(''); setProjectFilter(undefined); setPage(1); setPickerOpen(true);
+        setPendingCodes([]); setSearch(''); setProjectFilter(undefined); setVersionFilter(undefined); setPage(1); setPickerOpen(true);
       }}>选择已有需求</Button>
       <Modal
         title="选择关联需求"
@@ -260,7 +273,7 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
         onOk={addPending}
         onCancel={() => setPickerOpen(false)}
       >
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <div className="fl-muted">可跨项目批量选择，切换项目和分页会保留勾选；添加后需保存关联需求。</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
             <Select
@@ -273,6 +286,16 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
               value={projectFilter}
               onChange={project => { setProjectFilter(project); setPage(1); }}
             />
+            <Select
+              aria-label="筛选需求关联版本"
+              placeholder="全部版本"
+              allowClear showSearch optionFilterProp="label"
+              getPopupContainer={trigger => trigger.parentElement!}
+              style={{ flex: '1 1 220px', minWidth: 0 }}
+              options={versionOptions}
+              value={versionFilter}
+              onChange={version => { setVersionFilter(version); setPage(1); }}
+            />
             <Input.Search
               aria-label="搜索需求编号或标题"
               placeholder="搜索需求编号或标题"
@@ -281,7 +304,7 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
               onChange={event => { setSearch(event.target.value); setPage(1); }}
             />
           </div>
-          {loadError ? <Alert type="error" showIcon message="读取需求失败" action={<Button size="small" onClick={() => setRetry(current => current + 1)}>重试</Button>} /> : null}
+          {loadError ? <Alert type="error" showIcon title="读取需求失败" action={<Button size="small" onClick={() => setRetry(current => current + 1)}>重试</Button>} /> : null}
           <div aria-live="polite" className="fl-muted">
             匹配 {matchingRequirements.length} 条 · 已关联 {selected.length} 条 · 待添加 {pendingCodes.length} 条
             {pendingCodes.length ? <Button type="link" size="small" onClick={() => setPendingCodes([])}>清空勾选</Button> : null}
@@ -309,7 +332,7 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
           />
         </Space>
       </Modal>
-      {loadError ? <Alert type="error" showIcon message="读取需求失败" action={<Button size="small" onClick={() => setRetry(current => current + 1)}>重试</Button>} /> : null}
+      {loadError ? <Alert type="error" showIcon title="读取需求失败" action={<Button size="small" onClick={() => setRetry(current => current + 1)}>重试</Button>} /> : null}
       <div className="fl-muted" aria-live="polite">已选 {selected.length} 条 · 保存后生效，移除仅解除本版本关联</div>
       {selected.length ? selected.map((row, index) => (
         <div key={`${row.code}-${index}`} style={{ display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--fl-line)', padding: '12px 0' }}>
@@ -327,7 +350,7 @@ export function RequirementEditor({ value, onChange, disabled = false }: Require
           <label>需求编号（必填）<Input aria-label="手动录入需求编号" value={manual.code} maxLength={64} onChange={event => setManual({ ...manual, code: event.target.value })} /></label>
           <label>需求标题（新需求必填）<Input aria-label="手动录入需求标题" value={manual.title} maxLength={120} onChange={event => setManual({ ...manual, title: event.target.value })} /></label>
           <label>外部资料链接（选填）<Input aria-label="手动录入需求链接" value={manual.url} onChange={event => setManual({ ...manual, url: event.target.value })} /></label>
-          {manualError ? <Alert type="error" showIcon message={manualError} /> : null}
+          {manualError ? <Alert type="error" showIcon title={manualError} /> : null}
         </div>
       </Modal>
     </div>
@@ -339,12 +362,6 @@ const reviewOptions = [
   { value: 'confirmed', label: '已确认' },
   { value: 'questions', label: '有疑问' },
 ];
-
-const reviewBadges = {
-  pending: 'warning',
-  confirmed: 'success',
-  questions: 'error',
-} as const;
 
 type ReviewStatusControlProps = {
   slug: string;
@@ -389,7 +406,7 @@ export function ReviewStatusControl({
       style={primitiveStyles.reviewSelect}
       options={reviewOptions.map((option) => ({
         ...option,
-        label: <Badge status={reviewBadges[option.value as keyof typeof reviewBadges]} text={option.label} />,
+        label: <span className="fl-review-option">{option.label}</span>,
       }))}
       onChange={(nextStatus) => void updateStatus(nextStatus)}
     />
@@ -442,12 +459,7 @@ export function BaselineModal({
   return (
     <Modal
       open={open}
-      title={(
-        <Space size="small">
-          <ExclamationCircleOutlined style={primitiveStyles.warningIcon} />
-          <span>设为当前基线</span>
-        </Space>
-      )}
+      title="设为当前基线"
       okText="确认切换"
       cancelText="取消"
       confirmLoading={saving}
@@ -768,9 +780,6 @@ const primitiveStyles: Record<string, CSSProperties> = {
   },
   reviewSelect: {
     width: 120,
-  },
-  warningIcon: {
-    color: 'var(--pw-color-warning)',
   },
   modalBody: {
     display: 'grid',

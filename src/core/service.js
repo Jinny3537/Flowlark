@@ -60,8 +60,9 @@ function trashRestoreState(root, entry) {
   if (store.versionExists(root, entry.project, entry.versionNo)) {
     return { canRestore: false, blockedReason: 'VERSION_EXISTS' }
   }
-  const required = [`${entry.versionNo}.json`, `${entry.versionNo}.html`]
-  if (required.some((name) => !fs.existsSync(path.join(entry.dir, name)))) {
+  const required = [`${entry.versionNo}.json`]
+  const hasPrototype = fs.readdirSync(entry.dir).some((name) => name === `${entry.versionNo}.html` || name.startsWith(`${entry.versionNo}.`) && name.endsWith('.html'))
+  if (required.some((name) => !fs.existsSync(path.join(entry.dir, name))) || !hasPrototype) {
     return { canRestore: false, blockedReason: 'TRASH_INCOMPLETE' }
   }
   return { canRestore: true, blockedReason: null }
@@ -276,6 +277,7 @@ export class Hub {
     const v = this.#decorate(store.readVersion(this.root, slug, versionNo), baselineNo)
     v.spec = store.readSpec(this.root, slug, versionNo)
     v.hasOffline = offline.hasOffline(this.root, slug, versionNo)
+    v.platforms = store.listVersionPlatforms(this.root, slug, versionNo)
     // 与磁盘对账：手工删过文件的话，记录里的条目要标出来，而不是让用户点了才发现 404
     const onDisk = new Set(store.listAttachmentFiles(this.root, slug, versionNo))
     v.attachments = v.attachments.map((a) => ({ ...a, missing: !onDisk.has(a.name) }))
@@ -291,12 +293,27 @@ export class Hub {
    * 新建版本。html 可以直接给内容，也可以给 sourcePath 让服务端自己读 ——
    * CLI 走后者（避免把文件读进内存再传一遍），HTTP 走前者。
    */
-  addVersion(slug, { versionNo, title, note = '', html = null, sourcePath = null, changes = [], requirements = [], tags = [], status = 'DRAFT' }) {
+  addVersion(slug, { versionNo, title, note = '', html = null, sourcePath = null, changes = [], requirements = [], tags = [], status = 'DRAFT', platform = 'web' }) {
     this.#assertWritable('新增版本')
     store.readProject(this.root, slug)
     store.assertVersionNo(versionNo)
+    platform = store.assertPlatform(platform)
 
     if (store.versionExists(this.root, slug, versionNo)) {
+      if (platform !== 'web') {
+        const existing = store.readVersion(this.root, slug, versionNo)
+        if (store.readHtml(this.root, slug, versionNo, platform)) {
+          throw err.conflict('PLATFORM_VERSION_EXISTS', `版本「${versionNo}」已存在 ${platform} 端原型`)
+        }
+        let content = sourcePath ? fs.readFileSync(path.resolve(sourcePath)) : Buffer.from(String(html ?? ''), 'utf8')
+        if (!content.length) throw err.bad('FILE_REQUIRED', '请提供原型 HTML')
+        if (content.length > this.settings.server.maxFileBytes) throw err.bad('FILE_TOO_LARGE', '原型文件超过大小上限')
+        store.writeHtml(this.root, slug, versionNo, content, platform)
+        existing.updatedAt = new Date().toISOString()
+        store.writeVersion(this.root, slug, existing)
+        this.#log(slug, versionNo, 'PLATFORM_ADD', `为 ${versionNo} 增加 ${platform} 端原型`)
+        return this.getVersion(slug, versionNo)
+      }
       throw err.conflict('VERSION_EXISTS', `版本号「${versionNo}」在项目 ${slug} 中已存在`,
         '换一个版本号，或先删除同号版本')
     }
@@ -331,7 +348,8 @@ export class Hub {
       reviewStatus: 'pending',
       note: String(note || ''),
       tags: [...new Set((tags || []).map((t) => String(t).trim()).filter(Boolean))].slice(0, 12),
-      file: `${versionNo}.html`,
+      file: `${versionNo}${platform === 'web' ? '' : `.${platform}`}.html`,
+      platform,
       fileSize: content.length,
       sourcePath: sourcePath ? path.resolve(sourcePath) : null,
       externalRefs: detectExternalRefs(content),
@@ -346,7 +364,7 @@ export class Hub {
       specUpdatedAt: null
     }
 
-    store.writeHtml(this.root, slug, versionNo, content)
+    store.writeHtml(this.root, slug, versionNo, content, platform)
     store.writeVersion(this.root, slug, version)
     this.#log(slug, versionNo, 'VERSION_ADD', `新增版本 ${versionNo}（${t}）`)
     return this.getVersion(slug, versionNo)
@@ -355,9 +373,10 @@ export class Hub {
   preflightVersion(slug, input = {}) {
     store.readProject(this.root, slug)
     const permission = this.writePermission()
+    const platform = store.assertPlatform(input.platform || 'web')
     return versionPlanning.preflightVersion({
       ...input,
-      existingVersionNos: store.listVersionNos(this.root, slug),
+      existingVersionNos: store.listVersionNos(this.root, slug).filter((no) => !(platform !== 'web' && no === input.versionNo)),
       maxFileBytes: this.settings.server.maxFileBytes,
       impacts: runImpact(this.root, input.changes || []),
       canWrite: input.canWrite !== false && permission.canWrite,
@@ -401,7 +420,7 @@ export class Hub {
     return this.getVersion(slug, versionNo)
   }
 
-  replaceHtml(slug, versionNo, { html = null, sourcePath = null }) {
+  replaceHtml(slug, versionNo, { html = null, sourcePath = null, platform = 'web' }) {
     this.#assertWritable('替换原型文件')
     const baselineNo = store.readBaseline(this.root, slug)
     const v = store.readVersion(this.root, slug, versionNo)
@@ -416,13 +435,14 @@ export class Hub {
     } else {
       content = Buffer.from(String(html || ''), 'utf8')
     }
-    store.writeHtml(this.root, slug, versionNo, content)
+    platform = store.assertPlatform(platform)
+    store.writeHtml(this.root, slug, versionNo, content, platform)
     v.fileSize = content.length
     v.externalRefs = detectExternalRefs(content)
     v.updatedAt = new Date().toISOString()
     store.writeVersion(this.root, slug, v)
-    offline.clearOffline(this.root, slug, versionNo)
-    this.#log(slug, versionNo, 'VERSION_REPLACE_FILE', `替换 ${versionNo} 的原型文件`)
+    if (platform === 'web') offline.clearOffline(this.root, slug, versionNo)
+    this.#log(slug, versionNo, 'VERSION_REPLACE_FILE', `替换 ${versionNo} 的 ${platform} 端原型文件`)
     return this.getVersion(slug, versionNo)
   }
 
@@ -683,7 +703,18 @@ export class Hub {
   removeMilestone(name) {
     this.#assertWritable('删除迭代')
     const item = milestones.removeMilestone(this.root, name)
-    this.#log(null, null, 'MILESTONE_REMOVE', `删除迭代 ${item.name}`)
+    this.#log(null, null, 'MILESTONE_REMOVE', `删除迭代 ${item.name}（移入回收站，可恢复）`)
+    return item
+  }
+
+  listDeletedMilestones() {
+    return milestones.listDeletedMilestones(this.root)
+  }
+
+  restoreMilestone(id) {
+    this.#assertWritable('恢复迭代')
+    const item = milestones.restoreMilestone(this.root, id)
+    this.#log(null, null, 'MILESTONE_RESTORE', `从回收站恢复迭代 ${item.name}`)
     return item
   }
 
@@ -749,8 +780,15 @@ export class Hub {
       if (!Number(options.taskType)) integrationProblems.push({ code: 'TASK_TYPE_REQUIRED', message: '尚未配置平台默认任务类型' })
       for (const code of milestones.milestoneRequirementCodes(item)) {
         const requirement = reqx.readRequirement(this.root, code)
+        const scope = (item.items || []).find((entry) => entry.requirement === code) || {}
         if (requirement.priority && options.priorities?.[requirement.priority] === undefined) {
-          integrationProblems.push({ code: 'TASK_PRIORITY_UNMAPPED', message: `${code} 的优先级 ${requirement.priority} 尚未映射` })
+          integrationProblems.push({
+            code: 'TASK_PRIORITY_UNMAPPED',
+            project: scope.project,
+            version: scope.version,
+            requirement: code,
+            message: `${code} 的优先级 ${requirement.priority} 尚未映射`
+          })
         }
       }
       if (this.milestoneSyncJournal(name).status !== 'completed') {
@@ -884,7 +922,28 @@ export class Hub {
 
   listSnapshots() { return snapshots.listSnapshots(this.root) }
   getSnapshot(name) { return snapshots.readSnapshot(this.root, name) }
+  getSnapshotContext(name) {
+    const snapshot = snapshots.readSnapshot(this.root, name)
+    if (snapshot.context) return snapshot.context
+    const bytes = snapshots.readSnapshotFile(this.root, name, 'delivery/flowlark-context.json')
+    return JSON.parse(bytes.toString('utf8'))
+  }
+  getSnapshotPortal(name) { return snapshots.readSnapshotFile(this.root, name, 'index.html') }
+  getSnapshotDiff(name, fromName = null) { return snapshots.diffSnapshot(this.root, name, fromName) }
   downloadSnapshot(name) { return snapshots.downloadSnapshot(this.root, name) }
+  voidSnapshot(name, reason) {
+    this.#assertWritable('作废交付快照')
+    const item = snapshots.voidSnapshot(this.root, name, reason)
+    this.#log(null, null, 'SNAPSHOT_VOID', `作废交付快照 ${item.name}`)
+    return item
+  }
+  exportSnapshot(name, outputDir) {
+    const target = outputDir || path.join(this.root, '.flowlark', 'cache', 'exports', `delivery-${name}`)
+    fs.mkdirSync(target, { recursive: true })
+    const file = path.join(target, `${name}.zip`)
+    fs.writeFileSync(file, this.downloadSnapshot(name))
+    return { outputDir: target, file }
+  }
   getSnapshotFile(name, relative) { return snapshots.readSnapshotFile(this.root, name, relative) }
   inspectSnapshot(input) { return snapshots.inspectSnapshotInput(this.root, input) }
   createSnapshot(input) {
@@ -2119,8 +2178,9 @@ export class Hub {
         result.failed.push({ code: item.code, message: e.message })
       }
     }
-    if (!options.preview) this.#log(null, null, 'REQUIREMENT_SYNC', `同步需求池 ${result.updated}/${result.total} 条，源回收站排除 ${result.excluded} 条，本地移入回收站 ${result.removed} 条`)
-    return { ...result, items: reqx.listRequirements(this.root) }
+    const processed = result.updated + result.removed
+    if (!options.preview) this.#log(null, null, 'REQUIREMENT_SYNC', `同步需求池 ${processed}/${result.total} 条，更新 ${result.updated} 条，本地移入回收站 ${result.removed} 条，源回收站排除 ${result.excluded} 条，失败 ${result.failed.length} 条`)
+    return { ...result, processed, items: reqx.listRequirements(this.root) }
   }
 
   postRequirementComment(provider, key, body, overrides = {}) {

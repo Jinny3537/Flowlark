@@ -73,6 +73,7 @@ export default function VersionWorkbench() {
   const [htmlEditorOpen, setHtmlEditorOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [useOffline, setUseOffline] = useState(false);
+  const [platform, setPlatform] = useState(() => searchParams.get('platform') || 'web');
   const [annotationMode, setAnnotationMode] = useState(false);
   const [docsCollapsed, setDocsCollapsed] = useState(
     () => localStorage.getItem('flowlark.docsCollapsed') === '1',
@@ -93,6 +94,7 @@ export default function VersionWorkbench() {
   const routeKey = `${slug}\u0000${versionNo}`;
   const routeKeyRef = useRef(routeKey);
   routeKeyRef.current = routeKey;
+  const invalidRoute = slug === 'undefined' || versionNo === 'undefined';
 
   const canWrite = health?.canWrite !== false;
   const editable = canEditStructure({
@@ -110,8 +112,9 @@ export default function VersionWorkbench() {
     previewPort: health?.previewPort || 7789,
     slug,
     versionNo,
-    offline: useOffline,
-  }), [health?.previewPort, slug, useOffline, versionNo]);
+    platform,
+    offline: useOffline && platform === 'web',
+  }), [health?.previewPort, slug, useOffline, versionNo, platform]);
   const previewSrc = useMemo(
     () => withRefresh(previewBase, previewRefresh),
     [previewBase, previewRefresh],
@@ -183,6 +186,11 @@ export default function VersionWorkbench() {
 
   const load = useCallback(async () => {
     if (!slug || !versionNo) return;
+    if (invalidRoute) {
+      setError('版本地址不完整，请从项目版本列表重新进入。');
+      setLoading(false);
+      return;
+    }
     const expectedRoute = routeKey;
     const requestId = ++requestIdRef.current;
     setLoading(true);
@@ -199,6 +207,7 @@ export default function VersionWorkbench() {
       setVersion(nextVersion);
       setSiblings(nextSiblings);
       setHealth(nextHealth);
+      setPlatform((current) => nextVersion.platforms?.includes(current) ? current : (nextVersion.platforms?.[0] || 'web'));
       setUseOffline(Boolean(nextVersion.hasOffline));
 
       void reloadSupplementary(expectedRoute);
@@ -208,7 +217,7 @@ export default function VersionWorkbench() {
     } finally {
       if (requestId === requestIdRef.current && routeKeyRef.current === expectedRoute) setLoading(false);
     }
-  }, [reloadSupplementary, routeKey, slug, versionNo]);
+  }, [invalidRoute, reloadSupplementary, routeKey, slug, versionNo]);
 
   useEffect(() => {
     setVersion(null);
@@ -314,7 +323,7 @@ export default function VersionWorkbench() {
     }
     setAnnotationMode(false);
     setUseOffline(false);
-    navigate(prototypeEditorRoute(slug, versionNo));
+    navigate(`${prototypeEditorRoute(slug, versionNo)}?platform=${encodeURIComponent(platform)}`);
   };
 
   const buildOffline = async () => {
@@ -375,34 +384,38 @@ export default function VersionWorkbench() {
           <Button
             type="text"
             icon={<ArrowLeftOutlined />}
-            aria-label={safeReturn(searchParams.get("returnTo")) ? "返回来源" : `返回 ${textOf(project?.name, slug)} 的版本列表`}
-            onClick={() => navigate(safeReturn(searchParams.get("returnTo")) || `/projects/${encodeURIComponent(slug)}`)}
+            aria-label={invalidRoute ? '返回项目列表' : safeReturn(searchParams.get("returnTo")) ? "返回来源" : `返回 ${textOf(project?.name, slug)} 的版本列表`}
+            onClick={() => navigate(invalidRoute ? '/projects' : safeReturn(searchParams.get("returnTo")) || `/projects/${encodeURIComponent(slug)}`)}
           >
-            {safeReturn(searchParams.get("returnTo")) ? "返回来源" : "返回版本列表"}
+            {invalidRoute ? '返回项目列表' : safeReturn(searchParams.get("returnTo")) ? "返回来源" : "返回版本列表"}
           </Button>
           <div className={styles.contextCopy}>
             <div className={styles.contextPath}>
-              <span>{textOf(project?.name, slug)}</span>
+              <span>{invalidRoute ? '项目' : textOf(project?.name, slug)}</span>
               <span aria-hidden>/</span>
-              <strong className="fl-mono">{versionNo}</strong>
+              <strong className="fl-mono">{invalidRoute ? '版本地址无效' : versionNo}</strong>
               <span aria-hidden>/</span>
               <span>原型</span>
             </div>
             <span className={styles.contextMeta}>
-              {textOf(version?.title, '未命名版本')} · 更新于 {fmtTime(version?.updatedAt || version?.createdAt)}
+              {invalidRoute ? '请返回项目列表重新选择版本' : (
+                <>{textOf(version?.title, '未命名版本')} · 更新于 {fmtTime(version?.updatedAt || version?.createdAt)}</>
+              )}
             </span>
           </div>
         </div>
-        <Select
-          aria-label="切换原型版本"
-          className={styles.versionSelect}
-          value={versionNo}
-          options={siblings.map((item) => ({
-            value: item.versionNo,
-            label: `${item.versionNo} · ${textOf(item.title, '未命名版本')}`,
-          }))}
-          onChange={(next) => navigate(`/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(next)}`)}
-        />
+        {!invalidRoute ? (
+          <Select
+            aria-label="切换原型版本"
+            className={styles.versionSelect}
+            value={versionNo}
+            options={siblings.map((item) => ({
+              value: item.versionNo,
+              label: `${item.versionNo} · ${textOf(item.title, '未命名版本')}`,
+            }))}
+            onChange={(next) => navigate(`/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(next)}`)}
+          />
+        ) : null}
         {version ? <Tag color={version.display?.color}>{textOf(version.display?.label, '未知状态')}</Tag> : null}
         {version ? (
           <ReviewStatusControl
@@ -416,8 +429,10 @@ export default function VersionWorkbench() {
         {version && <VersionOnlineControl key={`${slug}/${versionNo}`} slug={slug} version={version}
           disabled={!canWrite || !session?.host || version.status === 'VOID'} onChanged={refreshVersion} />}
         <div className={styles.toolbarActions}>
-          <Button icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>修改历史</Button>
-          <Button icon={<BranchesOutlined />} onClick={goCompare}>并排对比</Button>
+          {!invalidRoute ? <>
+            <Button icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>修改历史</Button>
+            <Button icon={<BranchesOutlined />} onClick={goCompare}>并排对比</Button>
+          </> : null}
           {version?.isBaseline ? (
             <Button disabled>当前基线</Button>
           ) : canWrite && version ? (
@@ -439,7 +454,7 @@ export default function VersionWorkbench() {
           className={styles.coreError}
           type="error"
           showIcon
-          message="版本工作台加载失败"
+          title="版本工作台加载失败"
           description={error}
           action={<Button onClick={() => void load()}>重试</Button>}
         />
@@ -449,7 +464,7 @@ export default function VersionWorkbench() {
           className={`${styles.coreError} ${styles.compactNotice}`}
           type="warning"
           showIcon
-          message={(
+          title={(
             <div className={styles.noticeRow}>
               <span>部分附加数据未加载</span>
               <Popover trigger="click" content={<div className={styles.noticeDetails}>{supplementaryError}</div>}>
@@ -478,6 +493,17 @@ export default function VersionWorkbench() {
               onChange={(value) => setMobileMode(String(value))}
             />
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px' }}>
+            <span>原型平台</span>
+            <Segmented
+              value={platform}
+              options={(version.platforms || ['web']).map((item: string) => ({ label: item === 'web' ? 'Web 端' : item === 'mobile' ? '移动端' : item, value: item }))}
+              onChange={(value) => { const next = String(value); setPlatform(next); setUseOffline(false); setPreviewRefresh((count) => count + 1); const query = new URLSearchParams(searchParams); query.set('platform', next); setSearchParams(query); }}
+            />
+            {editable && !(version.platforms || []).includes('mobile') ? (
+              <Button size="small" onClick={() => { setPlatform('mobile'); const query = new URLSearchParams(searchParams); query.set('platform', 'mobile'); setSearchParams(query); setHtmlEditorOpen(true); }}>添加移动端原型</Button>
+            ) : null}
+          </div>
           <div className={`${styles.stage} ${dragging ? styles.stageDragging : ''}`} ref={workspaceRef}>
             <section
               className={`${styles.previewPane} ${docsCollapsed ? styles.previewPaneFull : ''}`
@@ -490,7 +516,7 @@ export default function VersionWorkbench() {
                 previewSrc={previewSrc}
                 editable={editable}
                 docsCollapsed={docsCollapsed}
-                useOffline={useOffline}
+                useOffline={useOffline && platform === 'web'}
                 annotationMode={annotationMode}
                 selectedAnchor={selectedAnchor}
                 buildingOffline={buildingOffline}
@@ -501,7 +527,7 @@ export default function VersionWorkbench() {
                 onCopyPreviewLink={() => void copyPreviewLink()}
                 onOpenPreview={() => window.open(previewBase, '_blank', 'noopener,noreferrer')}
                 onDownloadPrototype={() => window.open(
-                  api.downloadUrl(slug, versionNo),
+                  api.downloadUrl(slug, versionNo, platform),
                   '_blank',
                   'noopener,noreferrer',
                 )}
@@ -572,6 +598,7 @@ export default function VersionWorkbench() {
         open={htmlEditorOpen}
         slug={slug}
         versionNo={versionNo}
+        platform={platform}
         editable={editable}
         hasOffline={Boolean(version?.hasOffline)}
         maxFileBytes={health?.maxFileBytes || 10 * 1024 * 1024}

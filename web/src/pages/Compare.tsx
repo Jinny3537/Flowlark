@@ -3,7 +3,6 @@ import {
   CopyOutlined,
   DownloadOutlined,
   ExportOutlined,
-  FireOutlined,
   LinkOutlined,
   OrderedListOutlined,
   SwapOutlined,
@@ -109,7 +108,7 @@ function ChangeItems({
                     <div className={styles.changeItemTags}>
                       {item.requirement ? <Tag>{item.requirement}</Tag> : null}
                       {showHot && hotCount > 2 ? (
-                        <Tag color="warning" icon={<FireOutlined />}>
+                        <Tag color="warning">
                           区间内修改 {hotCount} 次
                         </Tag>
                       ) : null}
@@ -564,7 +563,7 @@ export default function Compare() {
           className={styles.summaryAlert}
           type={sameVersion ? 'warning' : 'info'}
           showIcon
-          message={summaryMessage}
+          title={summaryMessage}
         />
       </section>
 
@@ -577,7 +576,7 @@ export default function Compare() {
           <Alert
             type="error"
             showIcon
-            message="对比数据加载失败"
+            title="对比数据加载失败"
             description={error}
             action={<Button onClick={() => void loadCore()}>重试</Button>}
           />
@@ -663,7 +662,7 @@ export default function Compare() {
                     <Alert
                       type="warning"
                       showIcon
-                      message="左侧原型加载超时"
+                      title="左侧原型加载超时"
                       action={<Button size="small" onClick={() => openPreview(srcA)}>新窗口打开</Button>}
                     />
                   </div>
@@ -789,7 +788,7 @@ export default function Compare() {
                     <Alert
                       type="warning"
                       showIcon
-                      message={mode === 'system' ? '业务系统加载超时或禁止嵌入' : '右侧原型加载超时'}
+                      title={mode === 'system' ? '业务系统加载超时或禁止嵌入' : '右侧原型加载超时'}
                       action={<Button size="small" onClick={() => openPreview(rightSrc)}>新窗口打开</Button>}
                     />
                   </div>
@@ -803,7 +802,7 @@ export default function Compare() {
                 className={styles.detailAlert}
                 type="error"
                 showIcon
-                message="版本详情读取失败"
+                title="版本详情读取失败"
                 description={detailError}
               />
             ) : null}
@@ -839,14 +838,14 @@ export default function Compare() {
                   </Tooltip>
                 </Space>
               </div>
-              {detailError ? <Alert className={styles.panelAlert} type="error" showIcon message={detailError} /> : null}
+              {detailError ? <Alert className={styles.panelAlert} type="error" showIcon title={detailError} /> : null}
               {mode === 'system' ? (
                 <>
                   <Alert
                     className={styles.panelAlert}
                     type="warning"
                     showIcon
-                    message="业务系统可能禁止嵌入"
+                    title="业务系统可能禁止嵌入"
                     description="页面按原地址直接加载且不加沙箱。若 X-Frame-Options 或 CSP 阻止显示，请使用新窗口对照。"
                   />
                   <div className={styles.sectionLabel}>原型变更清单</div>
@@ -854,7 +853,7 @@ export default function Compare() {
                 </>
               ) : (
                 <>
-                  {cumulativeError ? <Alert className={styles.panelAlert} type="warning" showIcon message={cumulativeError} /> : null}
+                  {cumulativeError ? <Alert className={styles.panelAlert} type="warning" showIcon title={cumulativeError} /> : null}
                   <ChangeItems
                     items={cumulative?.items || []}
                     locationCounts={cumulative?.locationCounts || {}}

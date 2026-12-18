@@ -295,6 +295,10 @@ export default function ProjectVersions() {
     navigate(`/projects/${encodeURIComponent(slug)}/compare?${params}`);
   }, [navigate, slug]);
 
+  const openVersionChanges = useCallback((versionNo: string) => {
+    navigate(linkedObject(`/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionNo)}?tab=changes`));
+  }, [navigate, searchParams, slug]);
+
   const copyText = useCallback(async (value: string, success: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -476,10 +480,13 @@ export default function ProjectVersions() {
     if (key === 'download') {
       window.open(api.downloadUrl(slug, versionNo), '_blank', 'noopener,noreferrer');
     }
+    if (key === 'set-baseline') void setBaseline(version);
+    if (key === 'compare-baseline') openComparison(compareTargets.selectedVsBaseline);
+    if (key === 'view-changes') openVersionChanges(versionNo);
     if (key === 'void') confirmVoid(version);
     if (key === 'reopen') void reopenVersion(version);
     if (key === 'remove') confirmRemove(version);
-  }, [confirmRemove, confirmVoid, ensureWritable, markRead, reopenVersion, slug, versionForm]);
+  }, [compareTargets.selectedVsBaseline, confirmRemove, confirmVoid, ensureWritable, markRead, openComparison, openVersionChanges, reopenVersion, setBaseline, slug, versionForm]);
 
   const saveVersionInfo = async () => {
     if (!editingVersion || savingVersion || !ensureWritable()) return;
@@ -542,7 +549,7 @@ export default function ProjectVersions() {
           <Alert
             type="warning"
             showIcon
-            message="版本详情加载失败"
+            title="版本详情加载失败"
             description={detailError}
             action={(
               <Button
@@ -568,6 +575,15 @@ export default function ProjectVersions() {
     const review = reviewStateOf(selectedVersion);
     const versionNo = versionNoOf(selectedVersion);
     const detailMenuItems: MenuProps['items'] = [
+      canWrite && !isBaselineVersion(selectedVersion) ? {
+        key: 'set-baseline',
+        label: display.key === 'HISTORY' ? '回滚为基线' : '设为基线',
+      } : null,
+      compareTargets.selectedVsBaseline ? {
+        key: 'compare-baseline', label: '与当前基线比较', icon: <SwapOutlined />,
+      } : null,
+      { key: 'view-changes', label: '查看变更', icon: <ArrowRightOutlined /> },
+      { type: 'divider' },
       {
         key: 'edit', label: '编辑基本信息', icon: <EditOutlined />,
         disabled: !canWrite || (health?.rules?.lockBaseline !== false && display.key !== 'DRAFT'),
@@ -589,34 +605,33 @@ export default function ProjectVersions() {
         <header className={styles.summaryHead}>
           <h2><span className="fl-mono">{versionNo}</span> {textOf(selectedVersion.title, '未命名版本')}</h2>
           <Space wrap className={styles.summaryActions}>
-            <Button
-              type="primary"
-              icon={<EyeOutlined />}
-              href={previewUrl({
-                protocol: window.location.protocol,
-                hostname: window.location.hostname,
-                previewPort: health?.previewPort || 7789,
-                slug,
-                versionNo,
-              })}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              查看原型
-            </Button>
-            {canWrite && !isBaselineVersion(selectedVersion) ? (
-              <Button disabled={!canWrite} onClick={() => void setBaseline(selectedVersion)}>
-                {display.key === 'HISTORY' ? '回滚为基线' : '设为基线'}
+            {(selectedVersion.platforms || ['web']).map((platform: string, index: number) => (
+              <Button
+                key={platform}
+                type={index === 0 ? 'primary' : 'default'}
+                icon={<EyeOutlined />}
+                href={previewUrl({
+                  protocol: window.location.protocol,
+                  hostname: window.location.hostname,
+                  previewPort: health?.previewPort || 7789,
+                  slug,
+                  versionNo,
+                  platform,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                查看{platform === 'mobile' ? '移动端' : platform === 'web' ? 'Web 端' : platform}原型
               </Button>
-            ) : null}
-            {compareTargets.selectedVsBaseline ? (
-              <Button icon={<SwapOutlined />} onClick={() => openComparison(compareTargets.selectedVsBaseline)}>
-                与当前基线比较
-              </Button>
-            ) : null}
+            ))}
             <Dropdown
               trigger={['click']}
-              menu={{ items: canWrite ? detailMenuItems : detailMenuItems.slice(0, 2), onClick: ({ key }) => handleDetailAction(key, selectedVersion) }}
+              menu={{
+                items: canWrite
+                  ? detailMenuItems
+                  : detailMenuItems.filter((item) => !item || item.type === 'divider' || !['download', 'void', 'reopen', 'remove', 'set-baseline'].includes(String(item.key))),
+                onClick: ({ key }) => handleDetailAction(key, selectedVersion),
+              }}
             >
               <Button aria-label="更多版本操作" icon={<MoreOutlined />} />
             </Dropdown>
@@ -640,23 +655,6 @@ export default function ProjectVersions() {
             </Typography.Paragraph>
           </section>
         ) : null}
-        <section className={styles.summarySection} aria-labelledby={`${testId}-changes`}>
-          <div className={styles.sectionHeading}>
-            <h3 id={`${testId}-changes`}>变更日志 <span>{selectedVersion.changes?.length || 0}</span></h3>
-            <Button type="link" size="small" onClick={() => navigate(`/projects/${encodeURIComponent(slug)}/versions/${encodeURIComponent(versionNo)}?tab=changes`)}>查看详情 <ArrowRightOutlined /></Button>
-          </div>
-          {selectedVersion.changes?.length ? (
-            <div className={styles.changeList}>
-              {selectedVersion.changes.map((change: any, index: number) => (
-                <div className={styles.changeRow} key={`${change.location || 'change'}-${change.type || 'item'}-${index}`}>
-                  {change.location ? <span className={styles.changeLocation}>{change.location}</span> : null}
-                  <span style={{ whiteSpace: 'pre-wrap', ...(!change.location ? { gridColumn: '1 / -1' } : {}) }}>{change.content || change.description || '未填写变更说明'}</span>
-                </div>
-              ))}
-            </div>
-          ) : <div className={styles.compactEmpty}><FileTextOutlined aria-hidden /><div><strong>尚未记录变更</strong><p>补充本版本调整的内容，便于评审和后续追溯。</p></div></div>}
-        </section>
-        <WorkflowLinks query={{ project: slug, version: versionNo }} refresh={selectedVersion.updatedAt} />
         <section className={styles.summarySection} aria-labelledby={`${testId}-requirements`}>
           <div className={styles.sectionHeading}>
             <h3 id={`${testId}-requirements`}>关联需求 <span>{selectedVersion.requirements?.length || 0}</span></h3>
@@ -727,6 +725,15 @@ export default function ProjectVersions() {
                   回滚上一版
                 </Button>
               ) : null}
+              {baseline ? (
+                <Popover
+                  trigger="click"
+                  title="关联去向"
+                  content={<WorkflowLinks query={{ project: slug, version: versionNoOf(baseline) }} refresh={baseline.updatedAt} />}
+                >
+                  <Button>更多 <DownOutlined /></Button>
+                </Popover>
+              ) : null}
             </Space>
     </div>
   );
@@ -793,7 +800,7 @@ export default function ProjectVersions() {
           className={styles.pageAlert}
           type="warning"
           showIcon
-          message="规划摘要暂不可用"
+          title="规划摘要暂不可用"
           description={planningError}
           action={<Button size="small" onClick={() => void loadPlanning()}>重试</Button>}
         />
@@ -804,7 +811,7 @@ export default function ProjectVersions() {
           className={styles.pageAlert}
           type="error"
           showIcon
-          message="项目版本加载失败"
+          title="项目版本加载失败"
           description={pageError}
           action={<Button icon={<ReloadOutlined />} onClick={() => void loadPage()}>重试</Button>}
         />
@@ -917,14 +924,14 @@ export default function ProjectVersions() {
         className={styles.historyDrawer}
         open={historyOpen}
         title="基线历史"
-        width={560}
+        size={560}
         onClose={() => setHistoryOpen(false)}
       >
         {planning?.historyError ? (
           <Alert
             type="warning"
             showIcon
-            message="Git 基线历史不可用"
+            title="Git 基线历史不可用"
             description={`${planning.historyError}。当前页面已使用本地 baselineAt 记录降级。`}
           />
         ) : null}
@@ -969,7 +976,7 @@ export default function ProjectVersions() {
         confirmLoading={savingVersion}
         cancelButtonProps={{ disabled: savingVersion }}
         closable={!savingVersion}
-        maskClosable={!savingVersion}
+        mask={{ closable: !savingVersion }}
         keyboard={!savingVersion}
         onCancel={() => { if (!savingVersion) setEditingVersion(null); }}
         onOk={() => void saveVersionInfo()}

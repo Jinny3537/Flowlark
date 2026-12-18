@@ -3,6 +3,8 @@ import { callTool, toolName } from '../mcp-jsonrpc.js'
 import { err } from '../../errors.js'
 import { requirementDetailFields } from '../../requirement-fields.js'
 
+const HUBPOOL_DETAIL_CONCURRENCY = 8
+
 function isHubpool(config) {
   return config.capability?.options?.protocol === 'hubpool'
 }
@@ -61,22 +63,26 @@ export async function searchRequirements(config, text) {
   if (!Array.isArray(projects)) throw err.bad('REQUIREMENT_REMOTE_INVALID', 'HubPooL 项目列表格式无效')
   const output = []
   config = { ...config, hubpoolCache: config.hubpoolCache || new Map() }
+  const detailTool = toolName(config, 'detailPath', 'get_requirement_detail')
   for (const project of projects) {
     const summary = { id: project.id, name: project.name || project.id, code: project.code || '', archived: !!project.archived, count: 0, ok: false }
     try {
       const body = await callTool(config, name, { projectId: project.id, keyword: text || '', limit: config.limit || 20 })
       if (!Array.isArray(body)) throw err.bad('REQUIREMENT_REMOTE_INVALID', 'HubPooL 需求列表格式无效')
       const entries = []
-      for (const item of body) {
-        let detail
-        try { detail = await cachedTool(config, toolName(config, 'detailPath', 'get_requirement_detail'), { requirementId: item.id }) }
-        catch (error) {
-          if (!config.onProject) throw error
+      for (let offset = 0; offset < body.length; offset += HUBPOOL_DETAIL_CONCURRENCY) {
+        const batch = body.slice(offset, offset + HUBPOOL_DETAIL_CONCURRENCY)
+        const details = await Promise.allSettled(batch.map(item => cachedTool(config, detailTool, { requirementId: item.id })))
+        for (const [index, detail] of details.entries()) {
+          const item = batch[index]
+          if (detail.status === 'rejected' && !config.onProject) throw detail.reason
+          if (detail.status === 'fulfilled' && detail.value?.trashedAt) {
+            config.onExcluded?.(item.id)
+            continue
+          }
+          // 同步阶段通过缓存逐条报告详情失败，其他需求继续处理。
           entries.push(normalizeRemote(config, { ...item, projectId: project.id, projectName: project.name }))
-          continue // 同步阶段逐条报告详情失败，不阻断同项目其他需求
         }
-        if (detail.trashedAt) { config.onExcluded?.(item.id); continue }
-        entries.push(normalizeRemote(config, { ...item, projectId: project.id, projectName: project.name }))
       }
       output.push(...entries)
       summary.count = entries.length

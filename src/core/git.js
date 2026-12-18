@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs'
 import { err } from './errors.js'
-import { paths } from './store.js'
+import * as store from './store.js'
+import { paths, listVersionPlatforms } from './store.js'
 import { INTERNAL_DIR } from './repo.js'
 
 /**
@@ -398,7 +399,10 @@ export function versionHistory(root, slug, versionNo, limit = 50) {
   const kindOf = {
     [rel(paths.versionJson(root, slug, versionNo))]: '元数据',
     [rel(paths.versionSpec(root, slug, versionNo))]: '规格书',
-    [rel(paths.versionHtml(root, slug, versionNo))]: '原型文件'
+    [rel(paths.versionHtml(root, slug, versionNo))]: 'Web 原型文件',
+    ...Object.fromEntries(store.listVersionPlatforms(root, slug, versionNo)
+      .filter((platform) => platform !== 'web')
+      .map((platform) => [rel(paths.versionHtml(root, slug, versionNo, platform)), `${platform} 原型文件`]))
   }
 
   // \0 作为提交记录分隔符，--name-only 让每条记录后面跟上它改动的文件
